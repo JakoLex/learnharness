@@ -15,6 +15,7 @@ import path from "node:path";
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import { isHexColor, type ChatSettings } from "../core";
 import { COLOR_OVERRIDE_KEYS, isThemeId, type AppearanceColorOverrides, type ColorOverrideKey } from "../core/themes.ts";
+import { isTutorLanguage, TUTOR_LANGUAGES } from "../core/tutor-language.ts";
 import type {
 	AgentSettings,
 	AppearanceSettings,
@@ -225,6 +226,14 @@ export function parseAgentSettingsBody(body: unknown): SettingsBodyResult<AgentS
 			return { ok: false, error: "fileAccess.folders must be absolute on the server filesystem (or start with ~/)" };
 		}
 		settings.fileAccess = parsed.settings;
+	}
+	// Tutor language (fork): strict write side — a pinned language or absent
+	// (= automatic); the UI drops the key for Automatic.
+	if (raw.tutorLanguage !== undefined) {
+		if (!isTutorLanguage(raw.tutorLanguage)) {
+			return { ok: false, error: `tutorLanguage must be ${TUTOR_LANGUAGES.map((l) => `"${l}"`).join(" or ")} (absent = automatic)` };
+		}
+		settings.tutorLanguage = raw.tutorLanguage;
 	}
 	return { ok: true, settings };
 }

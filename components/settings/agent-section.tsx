@@ -212,6 +212,15 @@ export function composeQuizMechanics(agent: AgentSettings | undefined, mechanics
 	return { ...agent, tools: { ...agent?.tools, explain: mechanics === "free" } };
 }
 
+/** Compose the tutor language (fork, owner): "auto" drops the key —
+ *  absence is Automatic; "de"/"en" pin it. Pure — exported for tests. */
+export function composeTutorLanguage(agent: AgentSettings | undefined, language: "auto" | "de" | "en"): AgentSettings {
+	const next: AgentSettings = { ...agent };
+	if (language === "auto") delete next.tutorLanguage;
+	else next.tutorLanguage = language;
+	return next;
+}
+
 /** Compose the prober graph-tools toggle (wave 7): its own key in the
  *  agent section — never in the tool-toggles map (owner ruling). Absent =
  *  ON (the toggle discipline); the write is explicit either way, so an
@@ -975,6 +984,18 @@ export function AgentSection({
 						</SettingsRow>
 					);
 				})()}
+				{/* The tutor language (fork, owner): pinned German/English or
+				    Automatic (recognized from your own messages). Persisted as
+				    agent.tutorLanguage; absent = Automatic. */}
+				<SettingsRow
+					label="Tutor language"
+					hint="The language the tutors write in"
+					testid="tutor-language-row"
+				>
+					<SettingsSegmentedControl label="Tutor language" testidPrefix="tutor-language"
+						options={[{ value: "auto", label: "Automatic" }, { value: "de", label: "Deutsch" }, { value: "en", label: "English" }]}
+						value={agent?.tutorLanguage ?? "auto"} onChange={(next) => onSectionChange(composeTutorLanguage(agent, next))} />
+				</SettingsRow>
 				{TOGGLE_TOOLS.map((id) => (
 					<SettingsRow
 						key={id}

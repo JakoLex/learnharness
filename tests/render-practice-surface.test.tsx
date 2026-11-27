@@ -76,6 +76,20 @@ describe("PracticeDock", () => {
 		assert.match(html, /data-testid="practice-dock-bar"/);
 		assert.match(html, /Show that the sum is even\./);
 	});
+
+	it("compacting: the hint line asks to wait, in red (fork, owner)", () => {
+		const html = renderToStaticMarkup(
+			<PracticeDock
+				problemCallId="call_p1"
+				input={{ statement: "Show that the sum is even." }}
+				expanded={true}
+				onExpand={() => {}}
+				onSubmit={() => {}}
+				compactionRunning={true}
+			/>,
+		);
+		assert.match(html, /compacting session…[\s\S]*?<span class="text-destructive">please wait<\/span>/);
+	});
 });
 
 // ── the transcript cards ─────────────────────────────────────────────────────

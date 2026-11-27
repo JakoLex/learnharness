@@ -82,6 +82,7 @@ import { steerDelivered } from "../core/contracts.ts";
 import { stallRetryDue } from "../agent/chat-step-guard.ts";
 import type {CallUsage} from "../core/contracts.ts";
 import type { ContextComposition } from "../core/context-composition.ts";
+import { tutorLanguageLine } from "../core/tutor-language.ts";
 
 /**
  * One chat turn over the server-owned native record. Framework-free (plain
@@ -773,6 +774,9 @@ export async function handleChatInput(
 		// point as the tool delta — the agent layer composes the system
 		// prompt fresh per turn, swapping in any enabled override segments.
 		promptSwitches: effective.agent.prompts,
+		// Fork (owner): the tutor-language line on every model call — the
+		// account's pinned language, else the one his own messages show.
+		tutorLanguageLine: tutorLanguageLine(effective.agent.tutorLanguage, agentMessages),
 	};
 	// Fork (owner, 2026-11-24): the project's bookshelf. Practice always
 	// gets it (no toggles there); teacher and prober unless the books toggle

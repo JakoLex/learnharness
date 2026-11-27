@@ -135,6 +135,7 @@ import {
 } from "@/src/core";
 import { ReadingThinkingField } from "@/components/reading-thinking";
 import { currentUserThinkingOpen, setAllUserThinkingOpen } from "@/components/thinking-block";
+import { continueWaitsForJob } from "@/components/teach-continue";
 
 /**
  * Width tokens (wave-5 reskin, owner decision): the teaching PROSE spans the
@@ -1181,7 +1182,12 @@ export function Chat({
 	 * at least once per plan node now, not after every step, so many turns
 	 * end without a question. After the probe, with nothing open and
 	 * nothing in flight, the composer offers Continue — the practice
-	 * pause's button and Enter-on-empty lane, with its own signal. */
+	 * pause's button and Enter-on-empty lane, with its own signal. Not
+	 * while a figure or demo is being built: its delivery wakes the
+	 * teacher, who waits for it (components/teach-continue.ts). */
+	// The chat's background jobs (polled further below — the declaration sits
+	// here because Continue waits for a figure or demo being built).
+	const [jobs, setJobs] = useState<JobRecord[]>([]);
 	const continueReady =
 		kind !== "practice" &&
 		!pending &&
@@ -1190,6 +1196,7 @@ export function Chat({
 		!busy &&
 		status === "ready" &&
 		phases.at(-1) !== "probe" &&
+		!continueWaitsForJob(jobs) &&
 		teachTurnEndedOpen(nativeMessages);
 	const sendNext = useCallback(() => {
 		if ((!nextReady && !continueReady) || submissionRunner.occupied) return;
@@ -1459,7 +1466,6 @@ export function Chat({
 	// mid-stream, which breaks the SDK's in-place continuation merge
 	// (duplicate message ids). So: a settle during a busy turn defers the
 	// sync; the next idle fetch adopts the finished record.
-	const [jobs, setJobs] = useState<JobRecord[]>([]);
 	const localStreamRef = useRef(false);
 	localStreamRef.current = localStream;
 	const jobStatusRef = useRef<Map<string, string>>(new Map());
@@ -2101,6 +2107,8 @@ export function Chat({
 								<span className="flex items-center gap-2 font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground">
 									<BrailleSpinner label="Compacting context" />
 									<Shimmer duration={1}>COMPACTING CONTEXT…</Shimmer>
+									{/* Fork (owner): say plainly that the learner has to wait. */}
+									<span className="normal-case tracking-normal text-destructive" data-testid="compaction-wait">please wait</span>
 								</span>
 							)}
 							{(status === "submitted" || turnInFlight) && (

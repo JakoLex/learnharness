@@ -37,6 +37,7 @@ import type { ChatSettings } from "./contracts/chat.ts";
 import { isSearchEngineId, type SearchEngineId } from "./search.ts";
 import { isDictationLanguage, type DictationLanguage } from "./dictation.ts";
 import { parseFileAccessSettings, type FileAccessSettings } from "./file-access.ts";
+import { isTutorLanguage, type TutorLanguage } from "./tutor-language.ts";
 import { COLOR_OVERRIDE_KEYS, isThemeId, type AppearanceColorOverrides } from "./themes.ts";
 
 /** The schema version this code understands. Bump ONLY for breaking shape
@@ -396,6 +397,10 @@ export interface AgentSettings {
 	 *  the current policy is read per new tool call/job start. Existing
 	 *  sensitive-location/credential denials always win, not a whole-data ban. */
 	fileAccess?: FileAccessSettings;
+	/** The language the conversation agents write in (fork, owner): "de" or
+	 *  "en" pins it; absent = automatic (recognized from the learner's own
+	 *  messages). Rides as a line on every model call — core/tutor-language.ts. */
+	tutorLanguage?: TutorLanguage;
 }
 
 /** Markdown-rendering knobs — the bare-bones set (owner decision). */
@@ -815,6 +820,8 @@ function sanitizeAgent(raw: Record<string, unknown>): AgentSettings {
 		const parsed = parseFileAccessSettings(raw.fileAccess);
 		out.fileAccess = parsed.ok ? parsed.settings : { restricted: true, folders: [] };
 	}
+	// Tutor language (fork): lenient read — an unknown value drops, automatic resumes.
+	if (isTutorLanguage(raw.tutorLanguage)) out.tutorLanguage = raw.tutorLanguage;
 	return out;
 }
 
