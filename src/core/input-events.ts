@@ -40,6 +40,9 @@ import {
 	danglingQuestionOf,
 	newAnswerResult,
 	newNextMessage,
+	newTeachContinueMessage,
+	hasProbeDone,
+	hasUnresolvedQuestion,
 	newProblemDismissedMarker,
 	newThinkingMessage,
 	newUserMessage,
@@ -80,7 +83,13 @@ export type ChatInput =
 	 *  explicit go-ahead during the between-problems pause — the Next
 	 *  chip or Enter on an empty composer. Practice sessions only, and
 	 *  only with nothing active (mid-problem input rides the dock). */
-	| { type: "next" };
+	| { type: "next" }
+	/** The teaching continue signal (fork, owner 2026-11-27): the learner's
+	 *  go-ahead after a teacher turn that ended without a question — the
+	 *  Continue button or Enter on an empty composer. Teaching sessions
+	 *  only, after the probe, with no question open. ("continue" above is
+	 *  the automatic resume of an interrupted turn, a different thing.) */
+	| { type: "teach-continue" };
 
 /** A wake-pipeline steer delivery — same turn composition, server-origin.
  *  Wave C (2026-09-26): the idle wake carries EVERY queued marker as its
@@ -304,6 +313,8 @@ export function parseChatInput(input: unknown): ChatInput {
 		}
 		case "next":
 			return { type: "next" };
+		case "teach-continue":
+			return { type: "teach-continue" };
 		default:
 			throw new ChatInputError(`unknown input type: ${String(i.type)}`);
 	}
@@ -383,6 +394,20 @@ export function inputAppends(
 				throw new ChatInputError("next input requires no active problem");
 			}
 			return [...dismissalConclusion(record), newNextMessage()];
+		}
+		case "teach-continue": {
+			// Same honest-400 discipline as next: the client only offers the
+			// button in these states, so a violation is a stale client.
+			if (record.kind === "practice") {
+				throw new ChatInputError("teach-continue input is a teaching-session affordance");
+			}
+			if (!hasProbeDone(record.messages)) {
+				throw new ChatInputError("teach-continue input requires a concluded probe");
+			}
+			if (hasUnresolvedQuestion(record.messages)) {
+				throw new ChatInputError("teach-continue input requires no open question");
+			}
+			return [newTeachContinueMessage()];
 		}
 	}
 }

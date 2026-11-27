@@ -3,7 +3,8 @@
  * not from plan-tree occupancy or an explicit plan-acceptance flag:
  *
  * - probe: until probe_done has a successful tool result.
- * - plan: after probe completion, until a node-tagged teaching question call.
+ * - plan: after probe completion, until a node-tagged teaching question call
+ *   or the first begin_node call.
  * - teach: from that first call onward, without waiting for its answer.
  *
  * Native quiz/explain calls and supported plugin teaching-question annotations
@@ -14,6 +15,7 @@
 
 import { posedPluginQuestionOfPart } from "./tool-parts.ts";
 import { readPluginQuestionMessageAnnotation } from "./plugin-questions.ts";
+import { BEGIN_NODE_TOOL } from "./contracts/plan.ts";
 
 /** The three phases of a session, as the picker / header / dividers see them. */
 export type Phase3 = "probe" | "plan" | "teach";
@@ -43,7 +45,9 @@ function isTeachQuestionPart(part: PhaseMessage["parts"][number]): boolean {
 		const snapshot = posedPluginQuestionOfPart(part);
 		return snapshot?.variant === "teach" && taggedNodeId(snapshot.input);
 	}
-	return (part.type === "tool-quiz" || part.type === "tool-explain") && taggedNodeId(part.input);
+	// Fork (owner, 2026-11-27): starting a node with begin_node begins
+	// teaching just like its first tagged question would.
+	return (part.type === "tool-quiz" || part.type === "tool-explain" || part.type === `tool-${BEGIN_NODE_TOOL}`) && taggedNodeId(part.input);
 }
 
 /** The phase at `upToIndex` (inclusive; default: the last message). */
@@ -165,7 +169,7 @@ export function phaseAt3Lh(messages: readonly LhMessage[], upToIndex?: number): 
 					}
 					if (
 						block.type === "toolCall" &&
-						(block.name === "quiz" || block.name === "explain") &&
+						(block.name === "quiz" || block.name === "explain" || block.name === BEGIN_NODE_TOOL) &&
 						taggedNodeId(block.arguments)
 					) {
 						phase = "teach";

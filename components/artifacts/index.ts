@@ -5,6 +5,7 @@ import { JobCard, PdfJobCard } from "@/components/artifacts/job-card";
 import { VisualCard } from "@/components/artifacts/visual-card";
 import { ImageCard } from "@/components/artifacts/image-card";
 import { ProbeDoneCard } from "@/components/artifacts/probe-done-card";
+import { NodeStartLine } from "@/components/artifacts/node-start-line";
 import { ToolCallCard } from "@/components/artifacts/tool-call-card";
 import { ProblemCard, ConcludeCard } from "@/components/practice-cards";
 
@@ -61,4 +62,7 @@ export const artifactRenderers: Record<string, ComponentType<ArtifactPartProps>>
 	// the book and page.
 	search_books: ToolCallCard,
 	read_book_page: ToolCallCard,
+	// Fork (owner, 2026-11-27): the teacher starting a plan node — one thin
+	// line "→ <node title>" where the node's teaching begins.
+	begin_node: NodeStartLine,
 };

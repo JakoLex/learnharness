@@ -25,6 +25,7 @@ import {
 	measuredContextTokens,
 	newAnswerResult,
 	newNextMessage,
+	newTeachContinueMessage,
 	newProblemDismissedMarker,
 	newThinkingMessage,
 	newUserMessage,
@@ -954,6 +955,10 @@ export class SessionModel {
 			// The move-on signal (owner round 16): the NEXT PROBLEM line
 			// renders the instant the chip/Enter fires.
 			optimistic.push({ ...newNextMessage(), id: localId() });
+		} else if (input.type === "teach-continue") {
+			// Fork (owner, 2026-11-27): the teaching continue line renders the
+			// instant the button/Enter fires, like the practice NEXT line.
+			optimistic.push({ ...newTeachContinueMessage(), id: localId() });
 		} else if (input.type === "answer" || input.type === "defer") {
 			const tool = pendingCallTool(this.nativeHistory(), input.toolCallId) ?? "quiz";
 			const result = { ...newAnswerResult(input.toolCallId, tool, input.answer), id: localId() };

@@ -44,6 +44,7 @@ import {
 	CONCLUDE_ACK_TEXT,
 	HANDOFF_TEXT,
 	NEXT_PROBLEM_TEXT,
+	TEACH_CONTINUE_TEXT,
 	THINKING_LABEL,
 } from "./contracts/chat.ts";
 import { compactAnswerForModel, type QuestionAnswerData } from "./question-core.ts";
@@ -81,6 +82,7 @@ export interface LhMarkerMessage {
 		| "practice-thinking"
 		| "plugin-problem-submission"
 		| "practice-next"
+		| "teach-continue"
 		| "problem-dismissed"
 		| "compaction"
 		| "side-question"
@@ -384,6 +386,40 @@ export function newNextMessage(): LhMarkerMessage {
 		details: {},
 		timestamp: Date.now(),
 	};
+}
+
+/** The learner's continue signal in a teaching session (fork, owner
+ *  2026-11-27): appended by the teach-continue input (the Continue button,
+ *  or Enter on an empty composer after a turn that ended without a
+ *  question). Same discipline as newNextMessage: the content is the
+ *  single-sourced TEACH_CONTINUE_TEXT, the transcript renders its own line. */
+export function newTeachContinueMessage(): LhMarkerMessage {
+	return {
+		id: newMessageId(),
+		role: "custom",
+		customType: "teach-continue",
+		content: TEACH_CONTINUE_TEXT,
+		display: true,
+		details: {},
+		timestamp: Date.now(),
+	};
+}
+
+/** Did the latest teaching turn end cleanly with nothing to answer (fork,
+ *  owner 2026-11-27)? The last learner-relevant message must be a settled
+ *  assistant message — not an error or abort (Retry and typing own those)
+ *  and not the prober's handoff turn (the teacher's wake follows it).
+ *  UI-only and raw side-context markers are skipped. Open questions are
+ *  the caller's `pending` gate (components/chat.tsx continueReady). */
+export function teachTurnEndedOpen(messages: readonly LhMessage[]): boolean {
+	for (let i = messages.length - 1; i >= 0; i--) {
+		const m = messages[i]!;
+		if (m.role === "custom" && ["plan-block", "side-question", "side-question-told", "compaction"].includes(m.customType)) continue;
+		if (m.role !== "assistant") return false;
+		if (m.stopReason === "error" || m.stopReason === "aborted") return false;
+		return !m.content.some((b) => b.type === "toolCall" && b.name === "probe_done");
+	}
+	return false;
 }
 
 /** The problem-dismissal marker (ask-style discard, owner 2026-10-04):
@@ -987,7 +1023,7 @@ export function nativeInputCause(message: AgentMessage, history: readonly AgentM
 	if (message.role === "system" || message.role === "assistant") return "neutral";
 	if (message.role === "custom") {
 		if (["probe-handoff", "subagent-steer", "subagent-abort"].includes(message.customType)) return "automatic";
-		if (["practice-thinking", "plugin-problem-submission", "practice-next"].includes(message.customType)) return "learner";
+		if (["practice-thinking", "plugin-problem-submission", "practice-next", "teach-continue"].includes(message.customType)) return "learner";
 		return ["graph-context", "plan-block", "problem-dismissed", "compaction", "side-question", "side-question-told"].includes(message.customType) ? "neutral" : "unrecognizable";
 	}
 	if (message.role === "toolResult") {

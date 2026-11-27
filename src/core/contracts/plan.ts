@@ -58,6 +58,25 @@ export type PlanNodeStatus = "current" | "visited" | "upcoming";
 // nothing is current). Untagged checks no longer exist (nodeId is required
 // on the teach quiz, owner ruling 2026-09-26). NodeIds missing from the
 // current tree are ignored (a rewrite may have dropped the node).
+//
+// Fork (owner, 2026-11-27): a begin_node CALL is a position signal too. The
+// teacher now checks at least once per node instead of once per step, so the
+// check often closes a node; begin_node opens it, and the map follows the
+// teaching instead of lagging a whole node behind.
+
+/** The teacher's node-start tool (src/agent/tools/plan.ts) — single-sourced
+ *  for the position folds here and the phase folds (core/phases.ts). */
+export const BEGIN_NODE_TOOL = "begin_node";
+
+/** What a begin_node call records: the agent sees only `{ok:true}` (or the
+ *  refusal); details carry the node title for the transcript's node line
+ *  (components/artifacts/node-start-line.tsx). */
+export interface BeginNodeResult {
+	ok: boolean;
+	error?: string;
+	nodeId?: string;
+	title?: string;
+}
 
 /** Minimal structural message slice — anything with typed parts (mirrors
  * phases.ts: pure, no runtime deps, safe on server, client, and in tests). */
@@ -66,7 +85,7 @@ interface PartsCarrier {
 }
 
 export interface DerivedPlanStatuses {
-	/** The node the most recent tagged quiz call is about; null before any. */
+	/** The node of the most recent tagged quiz call or begin_node call; null before any. */
 	current: string | null;
 	/** Nodes referenced by earlier tagged calls — been there, monotonic. */
 	visited: ReadonlySet<string>;
@@ -88,7 +107,7 @@ export function derivePlanStatuses(tree: PlanTree, messages: readonly PartsCarri
 			// Either quizzing tool (quiz/explain) tags position — the mechanic
 			// is a settings switch; the fold recognizes both (owner 2026-09-27).
 			const snapshot = posedPluginQuestionOfPart(part);
-			if (part.pluginQuestion !== undefined ? snapshot?.variant !== "teach" : part.type !== "tool-quiz" && part.type !== "tool-explain") continue;
+			if (part.pluginQuestion !== undefined ? snapshot?.variant !== "teach" : part.type !== "tool-quiz" && part.type !== "tool-explain" && part.type !== `tool-${BEGIN_NODE_TOOL}`) continue;
 			const nodeId = ((snapshot?.input ?? part.input) as { nodeId?: unknown } | undefined)?.nodeId;
 			if (typeof nodeId !== "string" || !ids.has(nodeId)) continue; // untagged/unknown — moves nothing
 			if (runs.at(-1) !== nodeId) runs.push(nodeId);
@@ -130,8 +149,8 @@ import type { LhMessage } from "../native-messages.ts";
 import { posedPluginQuestionOfPart } from "../tool-parts.ts";
 import { readPluginQuestionMessageAnnotation } from "../plugin-questions.ts";
 
-/** The same derivation over the NATIVE record: quiz CALLS only (any state —
- *  a dangling call still moves position; results feed nothing). */
+/** The same derivation over the NATIVE record: quiz and begin_node CALLS
+ *  only (any state — a dangling call still moves position; results feed nothing). */
 export function derivePlanStatusesLh(tree: PlanTree, messages: readonly LhMessage[]): DerivedPlanStatuses {
 	const ids = new Set(tree.nodes.map((n) => n.id));
 	const runs: string[] = [];
@@ -142,7 +161,7 @@ export function derivePlanStatusesLh(tree: PlanTree, messages: readonly LhMessag
 		for (const [contentIndex, block] of (content as Array<{ type?: string; name?: string; arguments?: unknown }>).entries()) {
 			const annotation = readPluginQuestionMessageAnnotation(m, contentIndex);
 			if (block.type !== "toolCall") continue;
-			if (annotation.status !== "absent" ? annotation.status !== "posed" || annotation.snapshot.variant !== "teach" : block.name !== "quiz" && block.name !== "explain") continue;
+			if (annotation.status !== "absent" ? annotation.status !== "posed" || annotation.snapshot.variant !== "teach" : block.name !== "quiz" && block.name !== "explain" && block.name !== BEGIN_NODE_TOOL) continue;
 			const input = annotation.status === "posed" ? annotation.snapshot.input : block.arguments;
 			const nodeId = (input as { nodeId?: unknown } | undefined)?.nodeId;
 			if (typeof nodeId !== "string" || !ids.has(nodeId)) continue;

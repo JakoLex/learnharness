@@ -503,6 +503,16 @@ function projectMarker(marker: LhMarkerMessage, out: LhViewMessage[]): void {
 			});
 			return;
 		}
+		case "teach-continue": {
+			// Fork (owner, 2026-11-27): the learner's continue signal in a
+			// teaching session — the same compact chrome line as practice-next.
+			out.push({
+				id: marker.id,
+				role: "user",
+				parts: [{ type: "data-teach-continue", id: `tc_${marker.id}`, data: null }],
+			});
+			return;
+		}
 		case "side-question":
 		case "side-question-told":
 			// Raw context entries do not split the teaching segment or render

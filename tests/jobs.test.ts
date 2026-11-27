@@ -1496,9 +1496,9 @@ describe("prompt composition", () => {
 	it("the predict-check cycle composes into the teacher; the craft chunk reaches BOTH agents (owner 2026-10-03)", () => {
 		const teacher = composeInstructions("teacher");
 		// the cycle doctrine (28-predictions.md) — teacher-only
-		assert.ok(teacher.includes("predict → teach → check"), "the cycle line is in");
+		assert.ok(teacher.includes("predict → his prediction → teaching"), "the order line is in");
 		assert.ok(teacher.includes('The prediction (`type: "predict"`)'), "the prediction role section is in");
-		assert.ok(teacher.includes("Skip the prediction"), "the skip rule is in");
+		assert.ok(teacher.includes("Rare by default"), "the rarity rule is in (fork, owner 2026-11-27)");
 		assert.ok(teacher.includes('The check (`type: "check"`)'), "the check role section is in");
 		// the craft + thinking channels (shared/20-question-tools.md) — BOTH agents
 		const prober = composeInstructions("prober");
@@ -1511,7 +1511,23 @@ describe("prompt composition", () => {
 			assert.ok(prompt.includes("thinkingWhileReading"), `${name} knows the reading channel`);
 		}
 		// the cycle is teach-phase doctrine — it never composes into the prober
-		assert.ok(!prober.includes("predict → teach → check"), "the teaching cycle stays out of the prober");
+		assert.ok(!prober.includes("predict → his prediction → teaching"), "the teaching cycle stays out of the prober");
+	});
+
+	it("the flexible tutor composes (fork, owner 2026-11-27): scope first, a check per node, begin_node, plan OK by judgment", () => {
+		const teacher = composeInstructions("teacher");
+		const prober = composeInstructions("prober");
+		assert.ok(prober.includes("## Settle the scope first"), "the prober settles the scope before probing");
+		assert.ok(!teacher.includes("## Settle the scope first"), "the scope rule is probe doctrine");
+		assert.ok(teacher.includes("at least once per plan node"), "checks are per node, not per step");
+		assert.ok(!teacher.includes("every step, with `quiz`"), "the per-step check law is retired");
+		assert.ok(!teacher.includes("One step, one check"), "the per-step rhythm is retired");
+		assert.ok(teacher.includes("Turns without a question are normal"), "turns may end without a question");
+		assert.ok(teacher.includes("`begin_node`"), "the teacher knows its node-start tool");
+		assert.ok(teacher.includes("Whether to wait for his OK is your call"), "plan confirmation is the teacher's judgment");
+		assert.ok(!teacher.includes("Never teach in the presenting turn"), "the forced confirmation stop is retired");
+		assert.ok(teacher.includes("The flow is a recommendation, not a cage"), "the flow is a default the teacher may adapt");
+		assert.ok(prober.includes("recommended default, not a cage"), "the scope-then-probe order is a default too");
 	});
 
 	it("the sources-v0 prompt lines compose: read/pdf doctrine in the teacher, the read line in the prober", () => {

@@ -272,6 +272,13 @@ export const CONCLUDE_ACK_TEXT =
 export const NEXT_PROBLEM_TEXT =
 	"[NEXT PROBLEM] — the learner's explicit go-ahead: pose the next problem now per the selection rules, or wrap the session in text if the arc is complete.";
 
+/** The learner's continue signal in a teaching session (fork, owner
+ *  2026-11-27): the teacher may now end a turn without a question; the
+ *  Continue button (or Enter on an empty composer) appends the
+ *  teach-continue marker, and the model reads this text. */
+export const TEACH_CONTINUE_TEXT =
+	"[CONTINUE] — the learner has read your last message and has nothing to ask: carry on with the lesson from where you stopped.";
+
 /** The compaction marker's model-facing header (owner round 14,
  *  2026-10-05). The marker's content is this header + the summary — the
  *  single text the provider sees in place of the dropped span. Wording

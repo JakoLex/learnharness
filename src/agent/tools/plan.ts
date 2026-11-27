@@ -1,7 +1,7 @@
 import { Type } from "typebox";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { serverExecute } from "../tool-execute.ts";
-import type { PlanToolResult, PlanTree } from "../../core/contracts.ts";
+import type { BeginNodeResult, PlanToolResult, PlanTree } from "../../core/contracts.ts";
 import type { ChatStore } from "../../core/ports.ts";
 import { createTree, PlanTreeError } from "../../core/plan-tree.ts";
 import { parseMermaidPlan } from "./mermaid-plan.ts";
@@ -12,7 +12,14 @@ import { parseMermaidPlan } from "./mermaid-plan.ts";
  *  field-drop incidents (tools_fails_2) showed the turn's tail is where
  *  discipline slips; the reminder lands right there. */
 const PLAN_NODE_IDS_REMINDER =
-	"These are the plan's node ids — the only valid nodeId values for every quiz and explain call from here on. Reference them exactly.";
+	"These are the plan's node ids — the only valid nodeId values for every begin_node, quiz and explain call from here on. Reference them exactly.";
+
+const beginNodeInput = Type.Object({
+	nodeId: Type.String({
+		minLength: 1,
+		description: "The plan node you are starting to teach now — an exact slug from your plan_init.",
+	}),
+});
 
 /** What the plan tools close over (the plan-tree half of the tool context). */
 export interface PlanToolContext {
@@ -30,7 +37,8 @@ export interface PlanToolContext {
  *     LEARNER'S ACCEPTANCE of the presented plan, not this call, ends
  *     planning — docs/archive/probe-teach-split.md §4)
  *   - statuses (current / visited / upcoming) are DERIVED from the quiz
- *     nodeId tags the teacher fires (contracts.ts derivePlanStatuses) — the
+ *     nodeId tags and begin_node calls the teacher fires (fork, 2026-11-27;
+ *     contracts.ts derivePlanStatuses) — the
  *     teacher never declares them, and there is no "done" bookkeeping
  *   - re-call it any time the map is wrong: the new block replaces the tree
  *     wholesale. Node slugs are permanent — the map tracks nothing between
@@ -69,7 +77,7 @@ export function planTools(ctx: PlanToolContext): Record<string, AgentTool<any>> 
 				"Call once right after the probe concludes, to present the map; re-call whenever the map is wrong (the new block replaces the old tree). " +
 				"A mermaid graph block (any direction): one node per line (`slug[Short Title]` — slugs are permanent lowercase ids: a-z, 0-9, hyphens/underscores), " +
 				"`-->` edges meaning 'from must be understood before to' (chains fine). 5–15 nodes: a map, not a syllabus — one reasoning step per node, compress. " +
-				"Every check you fire names the node it assesses via `nodeId`; where the lesson stands derives from those tags.",
+				"begin_node marks where you start teaching a node, and every check names the node it assesses via `nodeId`; where the lesson stands derives from those calls.",
 			parameters: planInitInput,
 			execute: serverExecute("plan_init", planInitInput, async ({ mermaid }) => {
 				const { chatId, chatStore } = ctx;
@@ -104,6 +112,42 @@ export function planTools(ctx: PlanToolContext): Record<string, AgentTool<any>> 
 					if (err instanceof PlanTreeError) return { ok: false, error: err.message };
 					throw err;
 				}
+			}),
+		},
+		/**
+		 * begin_node (fork, owner 2026-11-27): the map's position used to move
+		 * only with tagged quiz/explain calls. With at least one check per node
+		 * instead of one per step, the check often comes at the END of a node,
+		 * so the map lagged a whole node behind the teaching. begin_node moves
+		 * it at the START: the position folds (contracts/plan.ts) count its
+		 * calls like tagged questions, and the first one is also the plan→teach
+		 * seam (core/phases.ts). It asks nothing and never ends the turn.
+		 */
+		begin_node: {
+			name: "begin_node",
+			label: "begin_node",
+			description:
+				"Move the learner's plan map to the node you are starting to teach. Call it at the start of each node, before its first explanation " +
+				"(or before a prediction that opens it). It asks nothing and does not end your turn: go on teaching right after it. " +
+				"Revisiting an earlier node is fine — call it again with that node.",
+			parameters: beginNodeInput,
+			execute: serverExecute("begin_node", beginNodeInput, async ({ nodeId }): Promise<BeginNodeResult | { text: string; details: BeginNodeResult }> => {
+				const record = ctx.chatStore.getChat(ctx.chatId);
+				if (!record) return { ok: false, error: `Chat not found: ${ctx.chatId}` };
+				const nodes = record.tree?.nodes ?? [];
+				const node = nodes.find((n) => n.id === nodeId);
+				if (!node) {
+					const known = nodes.map((n) => n.id);
+					return {
+						ok: false,
+						error:
+							`nodeId "${nodeId}" matches no node in this session's plan map. ` +
+							(known.length > 0
+								? `Copy one of your plan_init slugs exactly (${known.slice(0, 5).join(", ")}${known.length > 5 ? ", …" : ""}).`
+								: "No plan map exists yet — call plan_init first."),
+					};
+				}
+				return { text: JSON.stringify({ ok: true }), details: { ok: true, nodeId: node.id, title: node.title } };
 			}),
 		},
 	};

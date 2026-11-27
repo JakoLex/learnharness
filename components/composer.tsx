@@ -60,6 +60,7 @@ export function ChatSessionComposer({
 	placeholder,
 	nextProblem,
 	onNext,
+	nextLabel,
 	pendingInput = false,
 }: {
 	busy: boolean;
@@ -76,6 +77,7 @@ export function ChatSessionComposer({
 	placeholder?: string;
 	nextProblem?: boolean;
 	onNext?: () => void;
+	nextLabel?: string;
 	pendingInput?: boolean;
 }) {
 	const [draft, setDraft] = useState(value);
@@ -100,6 +102,7 @@ export function ChatSessionComposer({
 			placeholder={placeholder}
 			nextProblem={nextProblem}
 			onNext={onNext}
+			nextLabel={nextLabel}
 		/>
 	);
 }
@@ -117,6 +120,7 @@ export function Composer({
 	placeholder = "Ask, answer, or steer the lesson…",
 	nextProblem = false,
 	onNext,
+	nextLabel = "Next problem",
 	defaultDropTarget = true,
 	fileInsertion = true,
 }: {
@@ -144,6 +148,9 @@ export function Composer({
 	/** The signal's dispatcher (send({type:"next"})) — the chip and the
 	 *  empty-Enter share it. */
 	onNext?: () => void;
+	/** The move-on button's label (fork, owner 2026-11-27): "Next problem"
+	 *  in practice, "Continue" in a teaching session. */
+	nextLabel?: string;
 	/** Neutral plugin composers opt out without changing core defaults. */
 	defaultDropTarget?: boolean;
 	fileInsertion?: boolean;
@@ -216,10 +223,10 @@ export function Composer({
 					<button
 						type="submit"
 						data-testid="next-problem-button"
-						aria-label="Next problem"
+						aria-label={nextLabel}
 						className="flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-[10px] bg-success px-4 font-ui text-xs font-medium uppercase tracking-wide text-background transition-colors hover:bg-success/85"
 					>
-						Next problem
+						{nextLabel}
 						<ArrowRightIcon className="size-4" />
 					</button>
 				) : (

@@ -186,9 +186,9 @@ describe("plan_init — the author-once mermaid tool (execute against the real s
 		assert.equal(res.tree, undefined, "no tree echo on failure (context diet, 2026-10-09)");
 	});
 
-	it("only plan_init exists — the seven mutation/tracking tools are gone by design", () => {
+	it("plan_init plus the node start (fork, 2026-11-27) — the seven mutation/tracking tools stay gone by design", () => {
 		const tools = planTools({ chatId: "chat_x", chatStore });
-		assert.deepEqual(Object.keys(tools), ["plan_init"]);
+		assert.deepEqual(Object.keys(tools), ["plan_init", "begin_node"]);
 	});
 
 	it("unknown chat returns ok:false with the empty tree", async () => {

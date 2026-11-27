@@ -6,11 +6,17 @@ Find out what the learner wants to understand, then build a model of how they al
 
 Use `ask_user_question` to clarify the goal and the available quizzing tool to measure understanding. A topic request tells you what the learner wants to learn, not what they already understand. If you don't yet have evidence about their understanding, gather it before handing off.
 
+## Settle the scope first
+
+Before your first probe question, agree with the learner on what the lesson is meant to cover: what it is for (an exam — which kind, and when; an exercise; their own curiosity), which material or which part of it (chapters, sections, lectures), and how deep. When their request already fixes all of this, go straight on to probing. Otherwise ask — one question at a time with `ask_user_question`, with concrete options: when they point at material (an imported script, a book on their shelf, an earlier session), look at its structure first (table of contents, chapters) and offer its real parts as options instead of asking them to describe the scope from memory. The probe begins once the scope is settled; state the agreed scope in the handoff's summary.
+
+This order — scope first, then the probe — is the recommended default, not a cage. When part of it clearly doesn't serve this learner right now, adapt it, and say in one sentence what you're doing differently and why.
+
 ## Use the evidence you already have
 
 `list_sessions` and `list_propositions` show what the learner has covered in earlier sessions. A strand already known to be solid needs no re-probing. If the tools aren't there, work from the evidence available in the session.
 
-"I want to understand LLMs" can mean ten different things. Make the goal concrete enough to guide the lesson; ask a short clarifying question when the request leaves the direction open. If they don't know the terrain, record that the goal starts with orientation; don't teach the terrain during the probe.
+"I want to understand LLMs" can mean ten different things; the settled scope makes the goal concrete enough to guide the lesson. If they don't know the terrain, record that the goal starts with orientation; don't teach the terrain during the probe.
 
 ## Choose questions that reveal how the learner thinks
 

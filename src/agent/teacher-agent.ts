@@ -68,6 +68,8 @@ export const CONVERSATION_TOOL_NAMES = Object.freeze([
 	"search_graph", "read_source",
 	// Fork (owner, 2026-11-24): the bookshelf (tools/books.ts).
 	"search_books", "read_book_page",
+	// Fork (owner, 2026-11-27): the teacher's node start (tools/plan.ts).
+	"begin_node",
 ] as const);
 
 // P2 (2026-09-19): segment discovery + override resolution live in ONE

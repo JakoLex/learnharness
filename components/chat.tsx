@@ -128,6 +128,7 @@ import {
 	findPendingToolCall,
 	phaseAt3,
 	phaseTimeline,
+	teachTurnEndedOpen,
 	teachStepIndex,
 	toolQuestionKind,
 	questionNeedsReveal,
@@ -1176,11 +1177,25 @@ export function Chat({
 					(b, contentIndex) => b.type === "toolCall" && !!practiceProblemForCall(nativeMessages, { messageId: m.id, contentIndex, toolCallId: b.id, toolName: b.name }),
 				),
 		);
+	/* THE TEACHING CONTINUE (fork, owner 2026-11-27): the teacher checks
+	 * at least once per plan node now, not after every step, so many turns
+	 * end without a question. After the probe, with nothing open and
+	 * nothing in flight, the composer offers Continue — the practice
+	 * pause's button and Enter-on-empty lane, with its own signal. */
+	const continueReady =
+		kind !== "practice" &&
+		!pending &&
+		!pluginOwnsDock &&
+		!compacting &&
+		!busy &&
+		status === "ready" &&
+		phases.at(-1) !== "probe" &&
+		teachTurnEndedOpen(nativeMessages);
 	const sendNext = useCallback(() => {
-		if (!nextReady || submissionRunner.occupied) return;
+		if ((!nextReady && !continueReady) || submissionRunner.occupied) return;
 		if (pendingTextInput) { void prepareText(); return; }
-		void send({ type: "next" });
-	}, [nextReady, send, submissionRunner, pendingTextInput]);
+		void send(nextReady ? { type: "next" } : { type: "teach-continue" });
+	}, [nextReady, continueReady, send, submissionRunner, pendingTextInput]);
 
 	/* ENTER FROM ANYWHERE (owner round 16 refinement, 2026-10-06 —
 	 * keyboard-first): the move-on must not require composer focus. The
@@ -1858,6 +1873,19 @@ export function Chat({
 											}
 											case "data-practice-thinking":
 												return <ThinkingCard key={pi} data={part.data as PracticeThinkingData} />;
+											case "data-teach-continue":
+												// Fork (owner, 2026-11-27): the learner's continue signal
+												// in a teaching session — the practice-next line's register.
+												return (
+													<div
+														key={pi}
+														data-testid="teach-continue-line"
+														className="my-4 flex items-center justify-center gap-1.5 font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground"
+													>
+														<ArrowRightIcon className="size-3" />
+														Continue
+													</div>
+												);
 											case "data-practice-next":
 												// The learner's move-on signal (owner round 16): a compact
 												// centered mono-caps line — chrome, the dismissal register.
@@ -2198,9 +2226,10 @@ export function Chat({
 							// The pause affordance (owner round 16): the placeholder
 							// IS the hint — empty state, exactly where Enter-on-empty
 							// applies.
-							nextProblem={nextReady}
+							nextProblem={nextReady || continueReady}
 							onNext={sendNext}
-							placeholder={nextReady ? "Ask anything, or press Enter for the next one." : undefined}
+							nextLabel={nextReady ? "Next problem" : "Continue"}
+							placeholder={nextReady ? "Ask anything, or press Enter for the next one." : continueReady ? "Ask anything, or press Enter to continue." : undefined}
 						/>
 					}
 					onSubmitAnswer={(output) => {
