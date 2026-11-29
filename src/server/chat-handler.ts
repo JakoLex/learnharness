@@ -82,7 +82,7 @@ import { steerDelivered } from "../core/contracts.ts";
 import { stallRetryDue } from "../agent/chat-step-guard.ts";
 import type {CallUsage} from "../core/contracts.ts";
 import type { ContextComposition } from "../core/context-composition.ts";
-import { tutorLanguageLine } from "../core/tutor-language.ts";
+import { languageLine, resolveTutorLanguage } from "../core/tutor-language.ts";
 
 /**
  * One chat turn over the server-owned native record. Framework-free (plain
@@ -424,6 +424,7 @@ export async function handleChatInput(
 			canStart: () => !isTurnRunning(chatId) && connectionBackgroundAllowed(conversation.provider),
 			modelId: modelIdForCompaction,
 			kind: record.kind === "practice" ? "practice" : hasProbeDone(record.messages) ? "teach" : "probe",
+			language: resolveTutorLanguage(effective.agent.tutorLanguage, record.messages),
 			includeReasoning: effective.compaction.includeReasoning,
 			thresholdTokens,
 			systemPromptTokens,
@@ -635,6 +636,8 @@ export async function handleChatInput(
 	// failures only. Count that SAME temporary prefix at settlement, or the
 	// retained failures would make persistTurn skip genuinely new output.
 	const agentMessages = input.type === "retry" ? merged.filter((m) => !retryOmissions.has(m.id)) : merged;
+	// Fork (owner): the turn's language — pinned, else his own typed words.
+	const turnLanguage = resolveTutorLanguage(effective.agent.tutorLanguage, agentMessages);
 	const stagedAutomatic = isSubscriptionProvider(conversation.provider) && input.type === "steers";
 	let persistBaseCount = stagedAutomatic ? record.messages.length : agentMessages.length;
 	try {
@@ -776,7 +779,10 @@ export async function handleChatInput(
 		promptSwitches: effective.agent.prompts,
 		// Fork (owner): the tutor-language line on every model call — the
 		// account's pinned language, else the one his own messages show.
-		tutorLanguageLine: tutorLanguageLine(effective.agent.tutorLanguage, agentMessages),
+		tutorLanguageLine: languageLine(turnLanguage),
+		// Fork (owner, 2026-11-29): the same language picks the German prompt
+		// set, tool texts and harness texts (core/german.ts).
+		language: turnLanguage,
 	};
 	// Fork (owner, 2026-11-24): the project's bookshelf. Practice always
 	// gets it (no toggles there); teacher and prober unless the books toggle
@@ -1002,6 +1008,7 @@ export async function handleChatInput(
 							canStart: () => !isTurnRunning(chatId) && connectionBackgroundAllowed(spec.provider),
 							modelId: kickModelId,
 							kind: freshRecord.kind === "practice" ? "practice" : hasProbeDone(freshRecord.messages) ? "teach" : "probe",
+							language: resolveTutorLanguage(fresh.agent.tutorLanguage, freshRecord.messages),
 							includeReasoning: fresh.compaction.includeReasoning,
 							thresholdTokens: effectiveThresholdTokens(
 								fresh.compaction?.thresholdTokens,

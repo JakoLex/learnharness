@@ -26,7 +26,9 @@ import { quizInputObject, quizInputProblems } from "../core/question-core.ts";
 import { QUESTION_TOOLS, TOGGLEABLE_TOOLS, type EnabledTools } from "../core/pending.ts";
 import type { PluginToolContext } from "../core/plugins.ts";
 import { toLlmMessages, nativeInputCause, PRACTICE_PROBLEM_TOOL } from "../core/native-messages.ts";
-import { appendLanguageLine } from "../core/tutor-language.ts";
+import { appendLanguageLine, type TutorLanguage } from "../core/tutor-language.ts";
+import { germanText } from "../core/german.ts";
+import { localizeTools } from "./localize-tools.ts";
 import { contextComposition, type ContextComposition } from "../core/context-composition.ts";
 import type { ChatGPTRequestCycle } from "./chatgpt-request-cycle.ts";
 import { usageWasAdmitted } from "./subscription-request-cycle.ts";
@@ -94,8 +96,8 @@ export const CONVERSATION_TOOL_NAMES = Object.freeze([
  *  tests/prompt-overrides.test.ts). Overrides are a static-file read
  *  through config paths, not request state — the store import carries no
  *  chat/job machinery. */
-export function composeInstructions(kind: AgentKind, switches?: Record<string, boolean>): string {
-	const segments = effectivePromptSegments(kind, switches ?? {});
+export function composeInstructions(kind: AgentKind, switches?: Record<string, boolean>, language?: TutorLanguage): string {
+	const segments = effectivePromptSegments(kind, switches ?? {}, language);
 	return segments
 		.map((s) => (s.enabled ? s.overrideText! : s.sourceText))
 		.map((t) => t.trim())
@@ -110,9 +112,11 @@ export function composeInstructions(kind: AgentKind, switches?: Record<string, b
 // With promptSwitches provided, baseAgentOptions composes FRESH per turn —
 // an override file written while its switch is ON must flip the next
 // turn's composition; the cache serves only the switches-less path.
-const composedInstructions: Partial<Record<AgentKind, string>> = {};
-function sourceInstructions(kind: AgentKind): string {
-	return (composedInstructions[kind] ??= composeInstructions(kind));
+const composedInstructions: Partial<Record<string, string>> = {};
+function sourceInstructions(kind: AgentKind, language?: TutorLanguage): string {
+	// Fork (owner, 2026-11-29): one cache entry per language (German set).
+	const key = language === "de" ? `${kind}:de` : kind;
+	return (composedInstructions[key] ??= composeInstructions(kind, undefined, language === "de" ? "de" : undefined));
 }
 
 // Money channel (wave 4): the chat-handler passes a per-turn collector;
@@ -168,6 +172,11 @@ export interface AgentBuildOptions {
 	 *  appended to the last message of every model call, wire-only.
 	 *  Absent = no line (tests, callers without settings). */
 	tutorLanguageLine?: string;
+	/** The turn's language (fork, owner 2026-11-29 — core/tutor-language.ts
+	 *  resolveTutorLanguage). "de" composes the German prompt set
+	 *  (src/agent/prompts-de), German tool descriptions and German harness
+	 *  texts on the wire (core/german.ts); anything else = English as before. */
+	language?: TutorLanguage;
 	/** Native conversation identity: the existing persisted chat id, reused
 	 * across reconstructed prober, teacher, and practice Agents.
 	 * Debug: when set AND LH_PROVIDER_EVENTS=1, raw provider stream events
@@ -231,23 +240,24 @@ function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: Agent
 	const stopper = makeQuestionStopper(kind);
 	const narrationGuard = narrationGuardApplies(kind, engine.model, opts.tools !== undefined);
 	const narrationHooks = narrationGuard ? makeNarrationGuard() : undefined;
+	const de = opts.language === "de";
 	const composedPrompt = opts.promptSwitches
-		? composeInstructions(kind, opts.promptSwitches)
-		: sourceInstructions(kind);
+		? composeInstructions(kind, opts.promptSwitches, de ? "de" : undefined)
+		: sourceInstructions(kind, opts.language);
 	// Fork (owner, 2026-11-24): the citation rule rides along exactly when
 	// the bookshelf tools are in the registry.
-	const shelfPrompt = tools.some((tool) => tool.name === "search_books") ? `${composedPrompt}\n\n---\n\n${BOOK_CITATION_RULE}` : composedPrompt;
-	const builtinPrompt = narrationGuard ? `${shelfPrompt}\n\n---\n\n${SEND_TO_USER_DELIVERY_RULE}` : shelfPrompt;
+	const shelfPrompt = tools.some((tool) => tool.name === "search_books") ? `${composedPrompt}\n\n---\n\n${de ? germanText(BOOK_CITATION_RULE) : BOOK_CITATION_RULE}` : composedPrompt;
+	const builtinPrompt = narrationGuard ? `${shelfPrompt}\n\n---\n\n${de ? germanText(SEND_TO_USER_DELIVERY_RULE) : SEND_TO_USER_DELIVERY_RULE}` : shelfPrompt;
 	// Bind native read and preserve the kind/model-aware Claude output gate
 	// before resolving additive plugins. Explicit registries remain caller-owned.
-	const builtinTools = [
+	const builtinTools = localizeTools([
 		...tools.map((tool) => tool.name === "read" && tool.execute === readTool.execute
 			? { ...tool, execute: createReadTool(engine.model).execute as AgentTool<any>["execute"] }
 			: tool),
 		...(sendToUserApplies(kind, engine.model, opts.tools !== undefined)
 			? [withArgumentHeal(sendToUserTool)]
 			: []),
-	];
+	], opts.language);
 	const contributions = opts.tools === undefined && opts.chatId && opts.pluginContributions
 		? opts.pluginContributions({ chatId: opts.chatId, agent: kind }, [...CONVERSATION_TOOL_NAMES, ...builtinTools.map(tool => tool.name)])
 		: undefined;
@@ -309,8 +319,8 @@ function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: Agent
 		// an abort's dangling question call gets its INTERRUPTED result. It
 		// must never throw (pi's convertToLlm contract).
 		convertToLlm: opts.tutorLanguageLine
-			? (messages: AgentMessage[]) => appendLanguageLine(toLlmMessages(messages), opts.tutorLanguageLine!)
-			: toLlmMessages,
+			? (messages: AgentMessage[]) => appendLanguageLine(toLlmMessages(messages, opts.language), opts.tutorLanguageLine!)
+			: de ? (messages: AgentMessage[]) => toLlmMessages(messages, "de") : toLlmMessages,
 		...(opts.contextUpdates ? { prepareNextTurnWithContext: ({ context }: { context: { messages: AgentMessage[] } }) => {
 			const messages = opts.contextUpdates!(context.messages);
 			return messages.length ? { messages } : undefined;

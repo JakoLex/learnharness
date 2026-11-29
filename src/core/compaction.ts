@@ -400,7 +400,10 @@ export function buildCompactionPrompt(input: {
 	planTreeText: string | null;
 	/** The session kind (wording: tutor vs practice agent). */
 	kind: "teach" | "practice" | "probe";
+	/** Fork (owner, 2026-11-29): "de" = German instructions, German summary. */
+	language?: "de" | "en";
 }): string {
+	if (input.language === "de") return germanCompactionPrompt(input.spanText, input.planTreeText);
 	const planSection =
 		input.planTreeText ?? "No plan tree exists in this session (nothing was persisted).";
 	return `You are compacting the earlier part of a tutoring session — writing the summary your future self will read INSTEAD of that transcript. Everything before the cut is replaced by what you write; everything after stays verbatim. The learner's transcript below labels the learner as [LEARNER], the tutoring agent as [TUTOR], tool traffic as [RESULT …]/[SYSTEM NOTE].
@@ -426,4 +429,36 @@ Rules: no praise, no filler, no speculation beyond the transcript. Every claim a
 TRANSCRIPT TO SUMMARIZE:
 
 ${input.spanText}`;
+}
+
+/** The summarizer prompt for a German session (fork, owner 2026-11-29):
+ *  the same shape as buildCompactionPrompt, written in German, and the
+ *  summary itself in German — an English summary pulled later turns back
+ *  into English. The transcript labels ([LEARNER], [TUTOR], …) and every
+ *  identifier stay as they are. */
+function germanCompactionPrompt(spanText: string, planTreeText: string | null): string {
+	const planSection = planTreeText ?? "In dieser Sitzung gibt es keinen Planbaum (nichts wurde gespeichert).";
+	return `Du verdichtest den früheren Teil einer Lernsitzung — du schreibst die Zusammenfassung, die dein zukünftiges Ich STATT dieses Transkripts lesen wird. Alles vor dem Schnitt wird durch das ersetzt, was du schreibst; alles danach bleibt wörtlich erhalten. Das Transkript unten kennzeichnet den Lernenden als [LEARNER], den Tutor-Agenten als [TUTOR] und den Tool-Verkehr als [RESULT …]/[SYSTEM NOTE].
+
+Schreib die Zusammenfassung auf Deutsch, mit GENAU diesen Abschnitten, in dieser Reihenfolge:
+
+## Das Verständnis des Lernenden
+Das genaueste Bild, das du geben kannst, davon, was dieser Lernende weiß und wie sich das im Lauf der Sitzung ENTWICKELT hat: was er geantwortet hat und wie gut (Quiz-Ergebnisse, richtige Begründungen, Fehler), seine angegebene oder gezeigte Sicherheit, aufgetauchte Fehlvorstellungen, welche korrigiert wurden und welche noch bestehen. Dieser Abschnitt wiegt am meisten — künftige Lehrentscheidungen hängen an ihm.
+
+## Der Lehrbogen
+Wie die Sitzung verlief: was in welcher Reihenfolge behandelt wurde, welche Erklärungen angekommen sind und welche nicht, wie der Lernende reagiert hat, wohin der Schwung ging. Nimm Befunde aus der Sondierung auf, falls vorhanden.
+
+## Der Abhängigkeitsbaum des Plans
+Gib den aktuellen Planbaum der Sitzung wörtlich aus der Struktur unten wieder — lass keine Knoten, Kanten oder Status weg.
+
+${planSection}
+
+## Der aktuelle Moment
+Was GENAU JETZT am Schnitt passiert: jede Frage oder Aufgabe, die auf die Antwort des Lernenden wartet, jede Zusage des Agenten, die ein späterer Zug einhalten muss, und der unmittelbar nächste Schritt.
+
+Regeln: kein Lob, kein Füllstoff, keine Spekulation über das Transkript hinaus. Jede Aussage über den Lernenden muss auf etwas zurückgehen, das er tatsächlich gesagt oder geantwortet hat. Übernimm jeden Bezeichner (Aussagen-ids, Knoten-ids, Dateipfade) exakt.
+
+ZU VERDICHTENDES TRANSKRIPT:
+
+${spanText}`;
 }

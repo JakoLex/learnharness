@@ -81,11 +81,25 @@ export function learnerTypedTexts(messages: readonly unknown[]): string[] {
 	return out;
 }
 
+/** This turn's language: the pinned one, else the one the learner's own
+ *  typed messages show, else undefined (not recognized yet). The German
+ *  prompt set (fork, owner 2026-11-29: prompts, tool texts, harness texts
+ *  and compaction in German) follows this exact rule, so line and prompts
+ *  never disagree. */
+export function resolveTutorLanguage(setting: TutorLanguage | undefined, messages: readonly unknown[]): TutorLanguage | undefined {
+	return setting ?? detectLearnerLanguage(learnerTypedTexts(messages));
+}
+
+/** The line for one language: the pinned or recognized language's line,
+ *  else the line that names no language. */
+export function languageLine(language: TutorLanguage | undefined): string {
+	return language ? TUTOR_LANGUAGE_LINES[language] : TUTOR_LANGUAGE_LINES.unknown;
+}
+
 /** The line for this session: the pinned language's line, else the
  *  recognized one, else the line that names no language. */
 export function tutorLanguageLine(setting: TutorLanguage | undefined, messages: readonly unknown[]): string {
-	const language = setting ?? detectLearnerLanguage(learnerTypedTexts(messages));
-	return language ? TUTOR_LANGUAGE_LINES[language] : TUTOR_LANGUAGE_LINES.unknown;
+	return languageLine(resolveTutorLanguage(setting, messages));
 }
 
 function withLine(message: Message, line: string): Message {

@@ -34,6 +34,37 @@ import { FRAGMENT_RE, isValidSegmentPath, type PromptAgent, type PromptSegmentIn
 
 const PROMPTS_DIR = path.join(PATHS.root, "src", "agent", "prompts");
 
+/**
+ * The German prompt set (fork, owner 2026-11-29): src/agent/prompts-de/
+ * mirrors the source layout ("system-prompt.md", "<agent>/<fragment>",
+ * "shared/<fragment>", "side-chat/<fragment>"). When the turn's language is
+ * German, each segment composes its German file instead of the English
+ * source; a segment without one keeps the English text. Overrides still win
+ * (the switch is the user's explicit choice).
+ *
+ * Every German file starts with GERMAN_SOURCE_HEADER naming the first 12 hex
+ * of the sha256 of the English file it was translated from; the header is
+ * stripped before composing. tests/prompts-de.test.ts fails while a German
+ * file is missing or its English source changed since — a stale
+ * translation can never ship unnoticed.
+ */
+export const PROMPTS_DE_DIR = path.join(PATHS.root, "src", "agent", "prompts-de");
+export const GERMAN_SOURCE_HEADER = /^<!-- de-source: ([0-9a-f]{12}) -->\r?\n/;
+
+/** The German file for a segment key or a side-chat key ("side-chat/00-base.md"). */
+export function germanFileFor(segmentPath: string): string {
+	return path.join(PROMPTS_DE_DIR, ...segmentPath.split("/"));
+}
+
+/** The German text of one segment (header stripped), or null when none exists. */
+export function readGermanSegment(segmentPath: string): string | null {
+	try {
+		return fs.readFileSync(germanFileFor(segmentPath), "utf-8").replace(GERMAN_SOURCE_HEADER, "");
+	} catch {
+		return null;
+	}
+}
+
 /** Shared fragments the PRACTICE agent composes: the VOICE, ACCURACY,
  *  and MENTAL-MODEL chunks joined the formatting guide (owner rounds 13
  *  and the prompt-refinement round of 2026-10-07) — personality, the
@@ -101,11 +132,14 @@ export function listSourceSegments(agent: PromptAgent): Array<{ path: string; sh
  * The effective segment view for one agent — every segment with its source
  * text, override text, and effective switch state. `switches` is the
  * settings record's agent.prompts map (absent key = off); enabled =
- * switch on AND the override file exists.
+ * switch on AND the override file exists. `language` "de" swaps each
+ * source text for its German file (composition only — the settings UI
+ * calls without it and keeps showing the English source).
  */
 export function effectivePromptSegments(
 	agent: PromptAgent,
 	switches: Record<string, boolean>,
+	language?: "de" | "en",
 ): PromptSegmentInfo[] {
 	return listSourceSegments(agent).map((segment) => {
 		let sourceText: string;
@@ -114,6 +148,8 @@ export function effectivePromptSegments(
 		} catch {
 			sourceText = ""; // source unreadable — the agent loader would crash anyway
 		}
+		// Fork (owner, 2026-11-29): German turns compose the German set.
+		if (language === "de") sourceText = readGermanSegment(segment.path) ?? sourceText;
 		const overrideText = readPromptOverride(segment.path);
 		return {
 			path: segment.path,

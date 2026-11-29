@@ -55,14 +55,17 @@ import { isTurnRunning } from "./turn-liveness.ts";
  *  not model-facing doctrine (buildCompactionPrompt carries the shape). */
 const SUMMARIZER_SYSTEM_PROMPT =
 	"You are the session-compaction summarizer for a tutoring agent. You receive the transcript span to summarize and write exactly the summary the instructions demand — nothing else, no preamble, no meta-commentary.";
+/** The same framing for a German session (fork, owner 2026-11-29). */
+const SUMMARIZER_SYSTEM_PROMPT_DE =
+	"Du bist der Zusammenfasser für die Verdichtung einer Sitzung eines Tutor-Agenten. Du bekommst den zu verdichtenden Abschnitt des Transkripts und schreibst genau die Zusammenfassung, die die Anweisungen verlangen — nichts sonst, keine Einleitung, keine Metakommentare.";
 
 /** The one-shot summary call: zero tools, one turn, text out. The engine
  *  is the chat's own conversation engine (owner ruling: the session's
  *  model writes its own summary). Injectable for tests. */
-export type Summarizer = (prompt: string, engine: PiEngine) => Promise<{ summary: string; usage: Usage }>;
+export type Summarizer = (prompt: string, engine: PiEngine, language?: "de" | "en") => Promise<{ summary: string; usage: Usage }>;
 
 /** The production summarizer over the sub-agent seam. */
-async function subagentSummarizer(prompt: string, engine: PiEngine): Promise<{ summary: string; usage: Usage }> {
+async function subagentSummarizer(prompt: string, engine: PiEngine, language?: "de" | "en"): Promise<{ summary: string; usage: Usage }> {
 	let usage: Usage = {
 		input: 0,
 		output: 0,
@@ -79,7 +82,7 @@ async function subagentSummarizer(prompt: string, engine: PiEngine): Promise<{ s
 		role: "researcher" as never,
 		prompt,
 		engine,
-		systemPrompt: SUMMARIZER_SYSTEM_PROMPT,
+		systemPrompt: language === "de" ? SUMMARIZER_SYSTEM_PROMPT_DE : SUMMARIZER_SYSTEM_PROMPT,
 		// Operational work for the foreground conversation, not a worker task.
 		bypassWorkerRequestAdmission: true,
 		onUsage: (u) => {
@@ -122,6 +125,9 @@ export interface CompactionDeps {
 	projectMessages?: (record: ChatRecord) => readonly LhMessage[];
 	/** Injectable summarizer (tests); default = the sub-agent one-shot. */
 	summarize?: Summarizer;
+	/** Fork (owner, 2026-11-29): the session's language — "de" writes the
+	 *  instructions and the summary in German (core/compaction.ts). */
+	language?: "de" | "en";
 }
 
 // ─── the registry (module-global on globalThis, jobs.ts's pattern) ─────────
@@ -237,12 +243,13 @@ async function compact(deps: CompactionDeps, chatId: string): Promise<void> {
 		spanText: fullSpan,
 		planTreeText: planTreeToText(record.tree, messages),
 		kind: deps.kind,
+		language: deps.language,
 	});
 
 	emit("compaction-changed", { chatId, running: true });
 	try {
 		const summarize = deps.summarize ?? subagentSummarizer;
-		const { summary, usage } = await summarize(prompt, deps.engine);
+		const { summary, usage } = await summarize(prompt, deps.engine, deps.language);
 		const trimmed = summary.trim();
 		if (!trimmed) return; // an empty summary is a refusal artifact — leave the record honest
 

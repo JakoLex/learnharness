@@ -5,7 +5,7 @@
 import { emit } from "../core/events.ts";
 import type { ChatRecord, SideChatMessage, SideChatThread } from "../core/contracts.ts";
 import type { ChatStore } from "../core/ports.ts";
-import { failedOutputCallIds, newMessageId, userFacingTextOf } from "../core/native-messages.ts";
+import { failedOutputCallIds, newMessageId, userFacingTextOf, type LhMessage } from "../core/native-messages.ts";
 import {
 	newSideQuestion, newSideThread, sideSegmentId, sideChatLessonDocument,
 	sideChatModelTurns, sideThreadAwaitsAnswer, type SideAskInput,
@@ -19,6 +19,8 @@ import { isSubscriptionProvider } from "../agent/subscription-connections.ts";
 import { usageWasAdmitted } from "../agent/subscription-request-cycle.ts";
 import { composeSideChatInstructions, streamSideAnswer } from "../agent/side-chat.ts";
 import { effectiveSettings, stores } from "./stores.ts";
+import { germanSideText } from "../core/german.ts";
+import { languageLine, resolveTutorLanguage, type TutorLanguage } from "../core/tutor-language.ts";
 import { providerKeyPresent } from "./keys.ts";
 import { refreshConnectionCatalog } from "./model-catalog.ts";
 import { awaitCompaction } from "./compaction.ts";
@@ -32,8 +34,13 @@ type SideEngine = PiEngine & { sideUsageAdmitted?: () => boolean };
 export interface SideChatDeps {
 	chatStore: ChatStore;
 	engineFor: (record: ChatRecord) => Promise<SideEngine | Response>;
-	instructions: () => string;
+	/** The side model's system prompt for this ask; `language` "de" = the
+	 *  German set (fork, owner 2026-11-29). */
+	instructions: (language?: TutorLanguage) => string;
 	beforeAsk?: (chatId: string) => Promise<void>;
+	/** Fork (owner, 2026-11-29): the session's language (pinned, else the
+	 *  learner's own words). Absent (tests) = English as before. */
+	language?: (messages: readonly LhMessage[]) => TutorLanguage | undefined;
 }
 interface SideRun {
 	controller: AbortController;
@@ -173,9 +180,14 @@ export function createSideChatService(deps: SideChatDeps): SideChatService {
 			modelThread = thread;
 		}
 		const lesson = sideChatLessonDocument(record.messages);
-		const turns = sideChatModelTurns(modelThread, lesson);
+		let turns = sideChatModelTurns(modelThread, lesson);
 		if (input.working?.trim()) turns[turns.length - 1]!.text += `\n\nLearner's current working (not submitted):\n${input.working.trim()}`;
-		const instructions = deps.instructions();
+		// Fork (owner, 2026-11-29): German sessions ask the helper in German, and
+		// every learner turn carries the language line (append-only per thread).
+		const language = deps.language?.(record.messages);
+		if (language === "de") turns = turns.map((turn) => ({ ...turn, text: germanSideText(turn.text) }));
+		if (deps.language) turns = turns.map((turn) => turn.role === "user" ? { ...turn, text: `${turn.text}\n\n${languageLine(language)}` } : turn);
+		const instructions = deps.instructions(language);
 		const estimatedTokens = Math.ceil((instructions.length + turns.reduce((sum, turn) => sum + turn.text.length, 0)) / 4);
 		if (engine.model.contextWindow > 0 && estimatedTokens > Math.max(1, engine.model.contextWindow - Math.min(COMPACTION_RESERVE_TOKENS, engine.model.maxTokens))) {
 			return Response.json({ error: "This side conversation and lesson exceed the selected model's context window. Select a model with a larger context window." }, { status: 400 });
@@ -279,5 +291,6 @@ async function productionEngineFor(record: ChatRecord): Promise<SideEngine | Res
 interface SideChatGlobal { __lhSideChatService?: SideChatService }
 export const sideChats: SideChatService = ((globalThis as typeof globalThis & SideChatGlobal).__lhSideChatService ??= createSideChatService({
 	chatStore: stores.chatStore, engineFor: productionEngineFor, beforeAsk: awaitCompaction,
-	instructions: () => composeSideChatInstructions(effectiveSettings().agent.prompts),
+	instructions: (language) => composeSideChatInstructions(effectiveSettings().agent.prompts, language),
+	language: (messages) => resolveTutorLanguage(effectiveSettings().agent.tutorLanguage, messages),
 }));

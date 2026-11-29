@@ -51,6 +51,8 @@ import { compactAnswerForModel, type QuestionAnswerData } from "./question-core.
 import { activeCompactionOf, keptIndexFor } from "./compaction.ts";
 import { parseQuestionInput } from "./tool-parts.ts";
 import { expandCitationsForModel } from "./citations.ts";
+import { germanMarkerContent, germanText, germanToolResultText } from "./german.ts";
+import type { TutorLanguage } from "./tutor-language.ts";
 import { readPluginQuestionMessageAnnotation, readPluginQuestionAnswer, readPluginQuestionCancellation, samePluginQuestionOccurrence, type PluginQuestionAnnotationRead, type PluginQuestionOccurrence, type PluginQuestionOccurrenceMap, type PluginQuestionSnapshot } from "./plugin-questions.ts";
 
 /** The hard-invariant wording for an aborted turn's unanswered calls —
@@ -650,6 +652,25 @@ export function pendingProblemDismissalOf(messages: readonly LhMessage[]): strin
 	return null;
 }
 
+// ─── German wire texts (fork, owner 2026-11-29 — core/german.ts) ─────────────
+
+/** Every text part of a harness-written message (tool result, submission) in German. */
+function germanTextParts(message: Message): Message {
+	if (typeof message.content === "string") return { ...message, content: germanToolResultText(message.content) } as Message;
+	return { ...message, content: message.content.map((part) => (part.type === "text" ? { ...part, text: germanToolResultText(part.text) } : part)) } as Message;
+}
+
+/** A learner-voiced message: only the fixed description of its citation
+ *  block turns German; his own words stay exactly as he wrote them. */
+function germanCitationBlock(message: Message): Message {
+	const swap = (text: string) => {
+		const at = text.lastIndexOf("\n\n<tutor_citations>\n");
+		return at < 0 ? text : text.slice(0, at) + germanText(text.slice(at));
+	};
+	if (typeof message.content === "string") return { ...message, content: swap(message.content) } as Message;
+	return { ...message, content: message.content.map((part) => (part.type === "text" ? { ...part, text: swap(part.text) } : part)) } as Message;
+}
+
 // ─── the one model-facing seam (the agent's convertToLlm) ────────────────────
 
 /** The ids of every toolResult in the tail (for the dangling-call scan). */
@@ -686,7 +707,11 @@ function expandUserCitations(message: UserMessage): UserMessage {
  * Contract (pi-agent-core): never throws — an unknown shape passes
  * through untouched rather than killing the loop.
  */
-export function toLlmMessages(messages: readonly AgentMessage[]): Message[] {
+export function toLlmMessages(messages: readonly AgentMessage[], language?: TutorLanguage): Message[] {
+	// Fork (owner, 2026-11-29): German turns read the harness texts in German
+	// (core/german.ts); the record keeps them English. Learner text is never
+	// touched beyond its citation block's fixed description.
+	const de = language === "de";
 	// THE COMPACTION CUT (owner round 14, 2026-10-05): the ACTIVE marker
 	// (the newest — chained compactions rule last) names the first kept
 	// message; everything before it is replaced by the marker's content
@@ -704,7 +729,7 @@ export function toLlmMessages(messages: readonly AgentMessage[]): Message[] {
 			start = kept;
 			head = {
 				role: "user",
-				content: [{ type: "text", text: active.content }],
+				content: [{ type: "text", text: de ? germanText(active.content) : active.content }],
 				timestamp: active.timestamp,
 			};
 		}
@@ -740,20 +765,23 @@ export function toLlmMessages(messages: readonly AgentMessage[]): Message[] {
 			// full-history fallback, including the summary text.
 			if (marker.customType === "compaction" && head !== null) continue;
 			const problemSubmission = marker.customType === "plugin-problem-submission" ? readPluginProblemSubmission(marker.details) : null;
-			out.push({
+			const markerText = de ? germanMarkerContent(marker.customType, marker.content, marker.details as Record<string, unknown> | null) : marker.content;
+			const markerMessage: Message = {
 				role: "user",
 				content: problemSubmission ? nativeAnswerContent(marker.content, { answer: problemSubmission.images?.submission, thinking: problemSubmission.images?.thinking })
-					: [{ type: "text", text: marker.customType === "practice-thinking" || marker.customType === "side-question" ? expandCitationsForModel(marker.content) : marker.content }, ...(marker.customType === "practice-thinking"
+					: [{ type: "text", text: marker.customType === "practice-thinking" || marker.customType === "side-question" ? expandCitationsForModel(markerText) : markerText }, ...(marker.customType === "practice-thinking"
 						? (marker.details as { images?: ImageContent[] } | null)?.images ?? [] : [])],
 				timestamp: marker.timestamp,
-			});
+			};
+			out.push(de && problemSubmission ? germanTextParts(markerMessage) : de && (marker.customType === "practice-thinking" || marker.customType === "side-question") ? germanCitationBlock(markerMessage) : markerMessage);
 			continue;
 		}
 		// Strip app-only id/CLI context metadata: the wire carries the native shape only.
 		const { id: _id, cliContextWindow: _cliContextWindow, lhQuestions: _lhQuestions, lhQuestionOccurrence: _lhQuestionOccurrence, ...native } = m as LhMessage;
 		// Learner citations are links in the record; the wire carries them
 		// expanded (core/citations.ts) — the one model-facing rewrite.
-		out.push(role === "user" ? expandUserCitations(native as UserMessage) : (native as Message));
+		const wire = role === "user" ? expandUserCitations(native as UserMessage) : (native as Message);
+		out.push(!de ? wire : role === "toolResult" ? germanTextParts(wire) : role === "user" ? germanCitationBlock(wire) : wire);
 		// Repair unanswered calls from completed generations, not calls in
 		// failed generations. Pi filters error/aborted assistants itself;
 		// adding results for their unexecuted calls would leave orphans.
@@ -772,7 +800,7 @@ export function toLlmMessages(messages: readonly AgentMessage[]): Message[] {
 					role: "toolResult",
 					toolCallId: call.id,
 					toolName: call.name,
-					content: [{ type: "text", text: INTERRUPTED_TEXT }],
+					content: [{ type: "text", text: de ? germanText(INTERRUPTED_TEXT) : INTERRUPTED_TEXT }],
 					isError: false,
 					timestamp: assistant.timestamp,
 				});

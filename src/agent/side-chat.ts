@@ -28,7 +28,7 @@ import { providerEventObserver } from "./provider-events.ts";
 import { PATHS } from "../../config.ts";
 import type { SideModelTurn } from "../core/side-chat.ts";
 import type { PiEngine } from "./models.ts";
-import { readPromptOverride } from "./prompt-segments.ts";
+import { readGermanSegment, readPromptOverride } from "./prompt-segments.ts";
 
 const PROMPTS_DIR = path.join(PATHS.root, "src", "agent", "prompts");
 const SIDE_BASE = path.join(PROMPTS_DIR, "side-chat", "00-base.md");
@@ -46,13 +46,16 @@ function readSource(file: string): string {
 
 /** The side model's system prompt, composed fresh per call (an override
  *  switched on between questions lands on the next one). */
-export function composeSideChatInstructions(switches: Record<string, boolean> = {}): string {
-	const segments = [readSource(SIDE_BASE)];
+export function composeSideChatInstructions(switches: Record<string, boolean> = {}, language?: "de" | "en"): string {
+	// Fork (owner, 2026-11-29): a German session composes the German files
+	// (src/agent/prompts-de); overrides still win for the shared fragments.
+	const de = language === "de";
+	const segments = [(de && readGermanSegment("side-chat/00-base.md")) || readSource(SIDE_BASE)];
 	for (const key of SIDE_SHARED_FRAGMENTS) {
 		const override = switches[key] === true ? readPromptOverride(key) : null;
-		segments.push(override ?? readSource(path.join(PROMPTS_DIR, ...key.split("/"))));
+		segments.push(override ?? ((de && readGermanSegment(key)) || readSource(path.join(PROMPTS_DIR, ...key.split("/")))));
 	}
-	segments.push(readSource(SIDE_STYLE));
+	segments.push((de && readGermanSegment("side-chat/90-style.md")) || readSource(SIDE_STYLE));
 	return segments
 		.map((s) => s.trim())
 		.filter(Boolean)
