@@ -587,7 +587,8 @@ export interface FactorySettings {
 export const FACTORY_SETTINGS: FactorySettings = {
 	version: CURRENT_SETTINGS_VERSION,
 	// Fork (owner, 2026-11-19): 3, not upstream's 8 — the old extraction cap.
-	agent: { workerRequestConcurrency: 3 },
+	// 4 since 2026-12-01 (owner): two NInfer lanes plus two places on Slopgate.
+	agent: { workerRequestConcurrency: 4 },
 	general: { autoUpdate: true },
 	dictation: { language: "en" },
 	appearance: {

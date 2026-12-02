@@ -84,7 +84,8 @@ async function POSTHandler(request: Request) {
 	}
 	const results: ImportResult[] = [];
 	const queue = files.map((file, requestIndex) => ({ file, requestIndex, filePath: paths[requestIndex]! }));
-	const workers = Array.from({ length: Math.min(3, files.length) }, async () => {
+	// Four files at once (owner, 2026-12-01): two NInfer lanes + two Slopgate places.
+	const workers = Array.from({ length: Math.min(4, files.length) }, async () => {
 		for (;;) {
 			const next = queue.shift();
 			if (!next) return;

@@ -41,10 +41,10 @@ describe("the settings store", () => {
 		assert.equal(JSON.parse(fs.readFileSync(SETTINGS_FILE, "utf-8")).agent.workerRequestConcurrency, 29);
 		fs.writeFileSync(SETTINGS_FILE, JSON.stringify({ version: 1, agent: { workerRequestConcurrency: 1.5, tools: { research: false } } }));
 		assert.deepEqual(readSettings()?.agent, { tools: { research: false } });
-		assert.equal(resolveSettings(readSettings()).agent.workerRequestConcurrency, 3);
+		assert.equal(resolveSettings(readSettings()).agent.workerRequestConcurrency, 4);
 		writeSettings({ version: 1, agent: { tools: { research: false } } });
 		assert.equal("workerRequestConcurrency" in JSON.parse(fs.readFileSync(SETTINGS_FILE, "utf-8")).agent, false);
-		assert.equal(resolveSettings(readSettings()).agent.workerRequestConcurrency, 3);
+		assert.equal(resolveSettings(readSettings()).agent.workerRequestConcurrency, 4);
 	});
 
 	it("code ligatures persist in either state; omitted and invalid existing settings resolve OFF", () => {

@@ -19,7 +19,7 @@ function request(names: string[]) {
 	return new Request("http://localhost/api/graph/import", { method: "POST", body: form });
 }
 
-it("route keeps three-worker batching, request positions and mixed per-file outcomes/config details", async () => {
+it("route keeps four-worker batching (owner, 2026-12-01; was three), request positions and mixed per-file outcomes/config details", async () => {
 	let active = 0;
 	let peak = 0;
 	const outcomeOf: Record<string, NotesImportError["outcome"]> = { "failed.md": "failed", "partial.md": "partial", "aborted.md": "aborted", "busy.md": "busy" };
@@ -38,7 +38,7 @@ it("route keeps three-worker batching, request positions and mixed per-file outc
 	const response = await POST(request(names));
 	assert.equal(response.status, 200);
 	const { results } = await response.json();
-	assert.equal(peak, 3);
+	assert.equal(peak, 4);
 	assert.notEqual(results[0].requestIndex, 0, "out-of-order completion remains supported");
 	assert.equal(results.length, names.length);
 	for (const [requestIndex, filePath] of names.entries()) {

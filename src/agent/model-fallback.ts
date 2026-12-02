@@ -10,7 +10,7 @@ import { AssistantMessageEventStream } from "@earendil-works/pi-ai/utils/event-s
 import { emit } from "../core/events.ts";
 import { runUnscoped } from "../../config.ts";
 import { MODEL_FALLBACK_DIAGNOSTIC, MODEL_OUTAGE_MS, type ModelOutage } from "../core/model-fallback.ts";
-import type { BusyVerdict } from "./llama-swap-busy.ts";
+import type { BusyVerdict, LaneWatch } from "./llama-swap-busy.ts";
 
 /**
  * THE FALLBACK STREAM (fallback wave, owner-approved 2026-10-28): wraps a
@@ -35,6 +35,13 @@ import type { BusyVerdict } from "./llama-swap-busy.ts";
  *   transcript note and the usage stamp read it (core/model-fallback.ts).
  * - Subscription routes take no part (owner, 2026-10-28): the engine
  *   factory never wraps a subscription primary nor uses one as fallback.
+ * - LANES (owner, 2026-12-01): a parallel primary is busy once its lanes
+ *   are full. A NEW answer then leaves as above; an answer already running
+ *   on the primary stays and waits for a lane (no model switch mid-answer).
+ *   Background work answered by the fallback holds one of
+ *   `backgroundLimit` places (2 on Slopgate); with every lane and place
+ *   taken it waits for whichever frees first, and takes a lane another
+ *   client just freed only after the grace in llama-swap-busy.ts.
  */
 
 export interface FallbackSide {
@@ -46,15 +53,63 @@ export interface FallbackSide {
 	 *  (polling every `pollMs`), still busy → the fallback answers, and the
 	 *  rest of this engine's calls (one turn / job) stay there. */
 	overflow?: {
-		check: () => Promise<BusyVerdict>;
+		/** `watch` is passed for background waiters only (lane grace). */
+		check: (watch?: LaneWatch) => Promise<BusyVerdict>;
 		waitMs: number;
 		pollMs: number;
+		/** Called the moment a call goes to the primary; returns the release
+		 *  called when that call ends (own-lane bookkeeping). */
+		reserve?: () => () => void;
 	};
 }
 
 export interface FallbackTarget extends FallbackSide {
 	/** The fallback's own catalog model — the call is re-addressed to it. */
 	model: Model<Api>;
+	/** Places for BACKGROUND calls answered here at once (owner,
+	 *  2026-12-01); undefined = no limit. Foreground turns never count. */
+	backgroundLimit?: number;
+}
+
+export interface FallbackOptions {
+	/** True for background work (extraction, workers, compaction): the
+	 *  fallback place limit and the lane grace apply to it. */
+	background?: () => boolean;
+}
+
+// ─── Background places on a fallback (process-wide) ─────────────────────────
+
+const PLACES_KEY = Symbol.for("lh.fallbackBackgroundPlaces.v1");
+const placesGlobal = globalThis as typeof globalThis & { [PLACES_KEY]?: Map<string, number> };
+const places = (placesGlobal[PLACES_KEY] ??= new Map<string, number>());
+
+/** Take one background place on `key`, or undefined when all are taken. */
+function takePlace(key: string, limit: number): (() => void) | undefined {
+	const used = places.get(key) ?? 0;
+	if (used >= limit) return undefined;
+	places.set(key, used + 1);
+	let released = false;
+	return () => {
+		if (released) return;
+		released = true;
+		places.set(key, Math.max(0, (places.get(key) ?? 1) - 1));
+	};
+}
+
+/** Background calls currently answered by the fallback `key`. */
+export function fallbackPlacesInUse(key: string): number {
+	return places.get(key) ?? 0;
+}
+
+/** Test seam: free every place. */
+export function clearFallbackPlaces(): void {
+	places.clear();
+}
+
+function abortError(): Error {
+	const error = new Error("Model request cancelled");
+	error.name = "AbortError";
+	return error;
 }
 
 // ─── The outage registry (process-wide, like the LLM slot pool) ──────────────
@@ -174,45 +229,101 @@ const sleep = (ms: number, signal?: AbortSignal) =>
 		}, { once: true });
 	});
 
+type Overflow = NonNullable<FallbackSide["overflow"]>;
+
+/** One check; full lanes do not stop an answer already running on the
+ *  primary (owner, 2026-12-01). */
+async function askOverflow(overflow: Overflow, staying: boolean, watch?: LaneWatch): Promise<BusyVerdict> {
+	const verdict = await overflow.check(watch);
+	return verdict.busy && verdict.lanesFull && staying ? { busy: false } : verdict;
+}
+
 /** Ask until free, unreachable, aborted, or out of time (the owner's
  *  15 s wait, 0.5 s polls). */
-async function waitWhileBusy(overflow: NonNullable<FallbackSide["overflow"]>, signal?: AbortSignal): Promise<BusyVerdict> {
+async function waitWhileBusy(overflow: Overflow, staying: boolean, signal?: AbortSignal, watch?: LaneWatch): Promise<BusyVerdict> {
 	const deadline = Date.now() + overflow.waitMs;
 	for (;;) {
-		const verdict = await overflow.check();
+		const verdict = await askOverflow(overflow, staying, watch);
 		if (!verdict.busy || verdict.unreachable || signal?.aborted || Date.now() + overflow.pollMs > deadline) return verdict;
 		await sleep(overflow.pollMs, signal);
 	}
 }
 
+const PLACE_POLL_MS = 500;
+
+/** Background work with every place on the fallback taken: wait for a
+ *  place, or — while the primary may be tried — for a free lane, whichever
+ *  comes first. Returns the place's release, or undefined for the primary. */
+async function waitForPlace(
+	fallbackKey: string,
+	limit: number,
+	signal: AbortSignal | undefined,
+	primary?: { key: string; overflow: Overflow; staying: boolean; watch: LaneWatch },
+): Promise<(() => void) | undefined> {
+	for (;;) {
+		if (signal?.aborted) throw abortError();
+		const place = takePlace(fallbackKey, limit);
+		if (place) return place;
+		if (primary && !modelDown(primary.key)) {
+			const verdict = await askOverflow(primary.overflow, primary.staying, primary.watch);
+			if (signal?.aborted) throw abortError();
+			if (!verdict.busy) return undefined;
+			if (verdict.unreachable) markModelDown(primary.key, verdict.reason ?? "unreachable");
+		}
+		await sleep(primary?.overflow.pollMs ?? PLACE_POLL_MS, signal);
+	}
+}
+
 /** The primary stream, answered by `fallback` when it fails before its
  *  first token (see the module doc for the rules). */
-export function withModelFallback(primary: FallbackSide, fallback: FallbackTarget): StreamFunction {
+export function withModelFallback(primary: FallbackSide, fallback: FallbackTarget, opts: FallbackOptions = {}): StreamFunction {
 	// Once a busy primary was left, this engine (one turn / one job) stays
 	// on the fallback — no model switch inside an answer (owner, 2026-10-28).
 	let leftBusy: string | undefined;
+	// Once the primary answered a call of this engine, full lanes never move
+	// the rest of the answer away from it (owner, 2026-12-01).
+	let onPrimary = false;
 	return (requestModel, context, options) => {
 		const out = new AssistantMessageEventStream();
 		void (async () => {
+			const signal = options?.signal;
+			const limit = opts.background?.() ? fallback.backgroundLimit : undefined;
 			let reason = "";
 			let busy = false;
 			let down = modelDown(primary.key);
+			let lane: (() => void) | undefined;
+			let place: (() => void) | undefined;
 			try {
-				if (!down && !leftBusy && primary.overflow && !options?.signal?.aborted) {
-					const verdict = await waitWhileBusy(primary.overflow, options?.signal);
+				let toPrimary = !down && !leftBusy;
+				if (toPrimary && primary.overflow && !signal?.aborted) {
+					const watch: LaneWatch | undefined = limit !== undefined ? {} : undefined;
+					const verdict = await waitWhileBusy(primary.overflow, onPrimary, signal, watch);
 					if (verdict.unreachable) {
 						markModelDown(primary.key, verdict.reason ?? "unreachable");
 						down = modelDown(primary.key);
-					} else if (verdict.busy && !options?.signal?.aborted) {
-						leftBusy = verdict.reason ?? "busy";
+						toPrimary = false;
+					} else if (verdict.busy && !signal?.aborted) {
+						// Background work leaves only for a free place on the
+						// fallback; with none, a lane or a place — whichever frees first.
+						if (limit !== undefined) {
+							place = await waitForPlace(fallback.key, limit, signal, { key: primary.key, overflow: primary.overflow, staying: onPrimary, watch: watch! });
+							down = modelDown(primary.key);
+						}
+						if (down) toPrimary = false;
+						else if (limit === undefined || place) {
+							leftBusy = verdict.reason ?? "busy";
+							toPrimary = false;
+						}
 					}
 				}
-				if (down) {
-					reason = down.reason;
-				} else if (leftBusy) {
-					reason = leftBusy;
-					busy = true;
+				if (!toPrimary) {
+					if (down) reason = down.reason;
+					else {
+						reason = leftBusy ?? "busy";
+						busy = true;
+					}
 				} else {
+					lane = primary.overflow?.reserve?.();
 					let held: AssistantMessageEvent[] = [];
 					let failed: AssistantMessage | undefined;
 					let passing = false;
@@ -231,6 +342,7 @@ export function withModelFallback(primary: FallbackSide, fallback: FallbackTarge
 						}
 						// Content, done, or an abort: the primary answers — release.
 						passing = true;
+						onPrimary = true;
 						for (const h of held) out.push(h);
 						held = [];
 						out.push(event);
@@ -239,9 +351,13 @@ export function withModelFallback(primary: FallbackSide, fallback: FallbackTarge
 						out.end();
 						return;
 					}
+					lane?.();
+					lane = undefined;
 					reason = failed.errorMessage || "The model failed before answering.";
 					if (isAvailabilityFailure(failed)) markModelDown(primary.key, reason);
 				}
+				// Background work holds a place on the fallback while it answers.
+				if (limit !== undefined && !place) place = takePlace(fallback.key, limit) ?? (await waitForPlace(fallback.key, limit, signal));
 				// The fallback answers the very same request: its own model and
 				// thinking (the fallback stream pins its level), never the
 				// primary's resolved key.
@@ -278,6 +394,9 @@ export function withModelFallback(primary: FallbackSide, fallback: FallbackTarge
 				};
 				out.push({ type: "error", reason: message.stopReason as "error" | "aborted", error: message });
 				out.end();
+			} finally {
+				lane?.();
+				place?.();
 			}
 		})();
 		return out;

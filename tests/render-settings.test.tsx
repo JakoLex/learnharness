@@ -169,7 +169,7 @@ describe("AgentSection (thin SSR)", () => {
 				"the opt-in sits below the threshold within Context");
 		}
 	});
-	it("Models exposes worker concurrency with exact help text and an unset default of 3 (fork)", () => {
+	it("Models exposes worker concurrency with exact help text and an unset default of 4 (fork)", () => {
 		const render = (agent: { workerRequestConcurrency?: number } | undefined) => renderToStaticMarkup(
 			<AgentSection agent={agent} models={undefined} graph={undefined} compaction={undefined} onSectionChange={() => true} onModelsChange={() => {}} onCompactionChange={() => true} />,
 		);
@@ -177,7 +177,7 @@ describe("AgentSection (thin SSR)", () => {
 		assert.ok(html.includes("Concurrent worker requests"));
 		assert.ok(html.includes("Maximum simultaneous background-worker model requests. Direct conversations are not limited."));
 		const input = tagOf(html, "input-worker-request-concurrency");
-		for (const attribute of ['type="number"', 'min="1"', 'step="1"', 'placeholder="3"', 'value=""']) assert.ok(input.includes(attribute), attribute);
+		for (const attribute of ['type="number"', 'min="1"', 'step="1"', 'placeholder="4"', 'value=""']) assert.ok(input.includes(attribute), attribute);
 		assert.ok(!input.includes('max="'), "no arbitrary ceiling");
 		assert.ok(html.indexOf('data-testid="worker-request-concurrency-row"') < html.indexOf('data-testid="group-tools"'), "row belongs to Models");
 		assert.ok(tagOf(render({ workerRequestConcurrency: 23 }), "input-worker-request-concurrency").includes('value="23"'));

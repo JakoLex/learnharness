@@ -50,7 +50,7 @@ async function put(body: unknown) {
 }
 const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-test("durable agent PUT refreshes live admission; increases drain, decreases wait, unset restores 3 (fork default)", async () => {
+test("durable agent PUT refreshes live admission; increases drain, decreases wait, unset restores 4 (fork default)", async () => {
 	const sources: InstanceType<typeof AssistantMessageEventStream>[] = [];
 	const transport: StreamFunction = () => {
 		const source = new AssistantMessageEventStream();
@@ -107,15 +107,15 @@ test("durable agent PUT refreshes live admission; increases drain, decreases wai
 
 	const { workerRequestConcurrency: _drop, ...siblings } = initial.agent;
 	assert.equal((await put(siblings)).status, 200);
-	assert.equal(effectiveSettings().agent.workerRequestConcurrency, 3);
+	assert.equal(effectiveSettings().agent.workerRequestConcurrency, 4);
 	assert.deepEqual(JSON.parse(fs.readFileSync(settingsFile, "utf-8")).agent, siblings);
-	const resetRequests = Array.from({ length: 4 }, () => stream(model, normalizeContext({ messages: [] })));
+	const resetRequests = Array.from({ length: 5 }, () => stream(model, normalizeContext({ messages: [] })));
 	await turn();
-	assert.equal(sources.length, 6, "unset restores three simultaneous requests, leaving the fourth queued");
+	assert.equal(sources.length, 7, "unset restores four simultaneous requests, leaving the fifth queued");
 	for (const source of sources.slice(3)) source.end(message());
-	await Promise.all(resetRequests.slice(0, 3).map((request) => request.result()));
+	await Promise.all(resetRequests.slice(0, 4).map((request) => request.result()));
 	await turn();
-	assert.equal(sources.length, 7);
-	sources[6]!.end(message());
-	await resetRequests[3]!.result();
+	assert.equal(sources.length, 8);
+	sources[7]!.end(message());
+	await resetRequests[4]!.result();
 });

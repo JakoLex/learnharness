@@ -182,7 +182,7 @@ describe("agent section compose helpers — the replace-whole PUT body", () => {
 			assert.ok(reset.ok);
 			const { workerRequestConcurrency: _drop, ...siblings } = before;
 			assert.deepEqual(reset.settings, siblings);
-			assert.equal(resolveSettings({ version: 1, agent: reset.settings }).agent.workerRequestConcurrency, 3);
+			assert.equal(resolveSettings({ version: 1, agent: reset.settings }).agent.workerRequestConcurrency, 4);
 		}
 	});
 

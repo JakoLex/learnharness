@@ -23,16 +23,16 @@ import {
 import { BACKGROUND_MODEL_ROLES, sanitizeUserSettings, type UserSettings } from "../src/core/settings.ts";
 
 describe("resolveSettings", () => {
-	it("worker concurrency defaults to 3 (fork), honors overrides, and returns to 3 after invalid disk values drop", () => {
+	it("worker concurrency defaults to 4 (fork), honors overrides, and returns to 4 after invalid disk values drop", () => {
 		for (const record of [null, { version: 1 }, { version: 1, agent: {} }]) {
-			assert.equal(resolveSettings(record).agent.workerRequestConcurrency, 3);
+			assert.equal(resolveSettings(record).agent.workerRequestConcurrency, 4);
 		}
 		for (const value of [1, 17, Number.MAX_SAFE_INTEGER]) {
 			assert.equal(resolveSettings({ version: 1, agent: { workerRequestConcurrency: value } }).agent.workerRequestConcurrency, value);
 		}
 		for (const value of [0, 1.5, "8", null, Number.MAX_SAFE_INTEGER + 1]) {
 			const record = sanitizeUserSettings({ version: 1, agent: { workerRequestConcurrency: value } });
-			assert.equal(resolveSettings(record).agent.workerRequestConcurrency, 3);
+			assert.equal(resolveSettings(record).agent.workerRequestConcurrency, 4);
 		}
 	});
 
