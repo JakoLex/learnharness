@@ -24,6 +24,9 @@ import { languageLine, resolveTutorLanguage, type TutorLanguage } from "../core/
 import { providerKeyPresent } from "./keys.ts";
 import { refreshConnectionCatalog } from "./model-catalog.ts";
 import { awaitCompaction } from "./compaction.ts";
+import { prepareSubmissionImages } from "./submission-images.ts";
+import { ChatInputError } from "../core/input-events.ts";
+import type { ImageContent } from "@earendil-works/pi-ai";
 
 export type SideStreamEvent =
 	| { type: "thread"; thread: SideChatThread }
@@ -130,6 +133,14 @@ export function createSideChatService(deps: SideChatDeps): SideChatService {
 		if (!initial) return Response.json({ error: "Unknown chat" }, { status: 404 });
 		const engine = await deps.engineFor(initial);
 		if (engine instanceof Response) return engine;
+		// Fork (owner, 2026-12-04): the learner's images — decoded, verified
+		// and resized for this engine (a non-vision model refuses, input kept).
+		let images: ImageContent[] | undefined;
+		try { images = await prepareSubmissionImages(input.images, engine); }
+		catch (error) {
+			if (error instanceof ChatInputError) return Response.json({ error: error.message }, { status: 400 });
+			throw error;
+		}
 		// No awaits between reading, deduplicating, saving and registration.
 		const record = deps.chatStore.getChat(chatId);
 		if (!record) return Response.json({ error: "Unknown chat" }, { status: 404 });
@@ -173,7 +184,7 @@ export function createSideChatService(deps: SideChatDeps): SideChatService {
 				modelThread = { ...target, messages: target.messages.slice(0, target.messages.findLastIndex((message) => message.role === "user") + 1) };
 			} else if (!sideThreadAwaitsAnswer(target)) return Response.json({ error: "Nothing to retry" }, { status: 409 });
 		} else {
-			const question = newSideQuestion(input.text, input.quotes);
+			const question = newSideQuestion(input.text, input.quotes, undefined, images);
 			if (input.quoteCitations?.length) question.quoteCitations = [...input.quoteCitations];
 			if (input.requestId) question.id = input.requestId;
 			thread = { ...target, open: true, messages: [...target.messages, question] };

@@ -11,6 +11,7 @@ import {
 	replacePathSelection, restorePathSelection,
 	type ChipHost, type PathEditSnapshot, type TextSelection,
 } from "./path-input-dom";
+import { imageFilesOf, INSERT_IMAGE_FILES_EVENT } from "./image-files";
 
 export const INSERT_FILE_PATHS_EVENT = "lh:insert-file-paths";
 /** detail: { link, onInserted?(range) } — insert a citation link at the saved caret. */
@@ -32,6 +33,10 @@ export type PathInputProps = Omit<React.HTMLAttributes<HTMLDivElement>, "childre
 	fileInsertion?: boolean;
 	/** Native text-input semantics: strip CR/LF and leave Enter to the caller. */
 	singleLine?: boolean;
+	/** Learner images (fork, owner 2026-12-04): a paste without text that
+	 *  carries image files, or image files dropped on/for this field
+	 *  (INSERT_IMAGE_FILES_EVENT), go here. Absent = the field takes no images. */
+	onImageFiles?: (files: File[]) => void;
 };
 
 type Controller = {
@@ -52,11 +57,11 @@ export function pathInputClassName(singleLine: boolean): string {
 export const PathInput = React.forwardRef<HTMLDivElement, PathInputProps>(function PathInput({
 	value, onValueChange, placeholder, autoFocus, defaultDropTarget = false, fileInsertion = true, singleLine = false, className,
 	onKeyDown, onFocus, onBlur, onInput, onPaste, onCopy, onCut,
-	onCompositionStart, onCompositionEnd, ...props
+	onCompositionStart, onCompositionEnd, onImageFiles, ...props
 }, forwardedRef) {
 	const rootRef = React.useRef<HTMLDivElement>(null);
 	const controllerRef = React.useRef<Controller | null>(null);
-	const callbacks = React.useRef({ onValueChange, singleLine, fileInsertion });
+	const callbacks = React.useRef({ onValueChange, singleLine, fileInsertion, onImageFiles });
 	const composing = React.useRef(false);
 	const [chips, setChips] = React.useState<ChipHost[]>([]);
 	// Keep this text child immutable: SSR/hydration gets the complete draft,
@@ -64,7 +69,7 @@ export const PathInput = React.forwardRef<HTMLDivElement, PathInputProps>(functi
 	const initial = React.useRef({ value: normalizePathInputValue(value, singleLine), autoFocus, singleLine });
 
 	React.useImperativeHandle(forwardedRef, () => rootRef.current!, []);
-	React.useLayoutEffect(() => { callbacks.current = { onValueChange, singleLine, fileInsertion }; }, [onValueChange, singleLine, fileInsertion]);
+	React.useLayoutEffect(() => { callbacks.current = { onValueChange, singleLine, fileInsertion, onImageFiles }; }, [onValueChange, singleLine, fileInsertion, onImageFiles]);
 
 	React.useLayoutEffect(() => {
 		const root = rootRef.current!;
@@ -224,9 +229,19 @@ export const PathInput = React.forwardRef<HTMLDivElement, PathInputProps>(functi
 			event.preventDefault();
 			const text = event.clipboardData?.getData("text/plain") ?? "";
 			// Image/file/HTML-only clipboard contents are not text replacement.
-			if (text === "") return;
+			// Text wins when both are present (office apps add a picture of
+			// copied text); an image-only paste attaches the image (fork).
+			if (text === "") {
+				const images = imageFilesOf(event.clipboardData);
+				if (images.length) callbacks.current.onImageFiles?.(images);
+				return;
+			}
 			if (composing.current) pendingPaste.push(text);
 			else replace(text);
+		}
+		function insertImagesEvent(event: Event) {
+			const files = (event as CustomEvent<File[]>).detail;
+			if (Array.isArray(files) && files.length) callbacks.current.onImageFiles?.(files);
 		}
 		function copy(event: ClipboardEvent) {
 			if (event.defaultPrevented) return;
@@ -297,6 +312,7 @@ export const PathInput = React.forwardRef<HTMLDivElement, PathInputProps>(functi
 		root.addEventListener("input", input);
 		root.addEventListener("keydown", keyDown);
 		root.addEventListener("paste", paste);
+		root.addEventListener(INSERT_IMAGE_FILES_EVENT, insertImagesEvent);
 		root.addEventListener("copy", copy);
 		root.addEventListener("cut", copy);
 		root.addEventListener("compositionstart", startComposition);
@@ -313,6 +329,7 @@ export const PathInput = React.forwardRef<HTMLDivElement, PathInputProps>(functi
 			root.removeEventListener("input", input);
 			root.removeEventListener("keydown", keyDown);
 			root.removeEventListener("paste", paste);
+			root.removeEventListener(INSERT_IMAGE_FILES_EVENT, insertImagesEvent);
 			root.removeEventListener("copy", copy);
 			root.removeEventListener("cut", copy);
 			root.removeEventListener("compositionstart", startComposition);
@@ -336,6 +353,8 @@ export const PathInput = React.forwardRef<HTMLDivElement, PathInputProps>(functi
 			data-file-path-input={fileInsertion ? "" : undefined}
 			data-empty={initial.current.value.length === 0 ? "true" : "false"}
 			data-file-path-default={fileInsertion && defaultDropTarget ? "" : undefined}
+			data-image-input={onImageFiles ? "" : undefined}
+			data-image-input-default={onImageFiles && defaultDropTarget ? "" : undefined}
 			data-placeholder={placeholder}
 			className={cn(pathInputClassName(singleLine), className)}
 			onKeyDown={(event) => {

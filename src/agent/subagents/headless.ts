@@ -1,4 +1,5 @@
 import * as fs from "node:fs";
+import * as os from "node:os";
 import { createRequire } from "node:module";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -122,6 +123,17 @@ export function resolveChromeExecutablePath(): string | null {
 		}
 	}
 	return null;
+}
+
+/** Fork (2026-12-04, Jakob's "demo agent browser error"): in the server
+ *  container HOME (/home/pi) belongs to root, and Chromium aborts at start
+ *  when it cannot write its config/crashpad dirs there — every demo failed
+ *  with "browser error". The browser gets its own writable home under the
+ *  temp dir; the server's own HOME is untouched. Exported for tests. */
+export function chromeEnv(base: NodeJS.ProcessEnv = process.env, tmp: string = os.tmpdir()): NodeJS.ProcessEnv {
+	const home = path.join(tmp, "lh-chromium-home");
+	try { fs.mkdirSync(home, { recursive: true }); } catch { /* the launch reports it */ }
+	return { ...base, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), XDG_CACHE_HOME: path.join(home, ".cache") };
 }
 
 const NO_CHROME_MESSAGE =
@@ -298,6 +310,7 @@ async function withBrowserPage<T>(fn: (page: import("puppeteer-core").Page) => P
 		// system Chrome install itself via the "chrome" channel.
 		...(executablePath ? { executablePath } : { channel: "chrome" as const }),
 		args: ["--disable-gpu", "--no-sandbox", "--disable-dev-shm-usage"],
+		env: chromeEnv(),
 	});
 	try {
 		const page = await browser.newPage();

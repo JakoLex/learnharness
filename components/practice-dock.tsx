@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ViewReaderRef } from "./session-view-readers";
 import { ChevronRightIcon } from "lucide-react";
 import { ToolContentResponse } from "@/components/ai-elements/message";
@@ -10,6 +10,7 @@ import { useEnterSubmits } from "@/components/enter-submits";
 import { useOptionalInteractionLayers } from "./interaction-layers";
 import { isInteractionScopeEligible } from "./plugin-input-focus";
 import { PathInput } from "@/components/path-input";
+import { AttachImageButton, ImageTray, useImageAttachments } from "@/components/image-attachments";
 import type { PrepareThinkingSubmission } from "./plugin-submission-adapters";
 import { cn } from "@/lib/utils";
 
@@ -77,6 +78,12 @@ export function PracticeDock({ viewReader, problemCallId, input, expanded, onExp
 	// the tail, never a stale closure.
 	const thinkingRef = useRef(thinking); thinkingRef.current = thinking;
 	const editRevision = useRef(0);
+	// Learner images on the native thinking field (fork, owner 2026-12-04):
+	// a photo of the working rides the submission. Plugin problems keep
+	// their own input (no image button there).
+	const fieldImages = useImageAttachments();
+	const clearFieldImages = fieldImages.clear;
+	useEffect(() => { clearFieldImages(); }, [problemCallId, clearFieldImages]);
 	useLayoutEffect(() => {
 		if (!viewReader) return;
 		const read = () => thinkingRef.current;
@@ -101,11 +108,13 @@ export function PracticeDock({ viewReader, problemCallId, input, expanded, onExp
 		if (compactionRunning || preparing) return;
 		const prepare = customInput?.prepare ?? onPrepareSubmission;
 		if (prepare) {
-			if (customInput ? !customInput.ready : (!thinkingRef.current.trim() && !hasPendingInput)) return;
+			if (customInput ? !customInput.ready : (!thinkingRef.current.trim() && !hasPendingInput && !fieldImages.read().length)) return;
 			let capturedRevision = editRevision.current;
+			const capturedImages = customInput ? [] : fieldImages.read();
 			prepare(() => { capturedRevision = editRevision.current; return customInput ? thinkingRef.current : thinkingRef.current.trim(); }, captured => {
 				if (editRevision.current === capturedRevision && (customInput ? thinkingRef.current : thinkingRef.current.trim()) === captured) { thinkingRef.current = ""; setThinking(""); }
-			});
+				if (capturedImages.length) fieldImages.clear(capturedImages);
+			}, customInput ? undefined : () => capturedImages);
 			return;
 		}
 		const text = thinkingRef.current.trim();
@@ -148,7 +157,7 @@ export function PracticeDock({ viewReader, problemCallId, input, expanded, onExp
 			    (--dock-max-h; the old fixed 40vh cut long problems short). */}
 			<div data-dock-scroll-area="" className="max-h-[var(--dock-max-h,40vh)] overflow-y-auto px-4 pt-3 pb-2">
 				<div className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Problem</div>
-				<div className="lh-prose text-[15px]">
+				<div className="lh-prose text-[0.9375rem]">
 					<ToolContentResponse>{input.statement}</ToolContentResponse>
 				</div>
 			</div>
@@ -161,15 +170,18 @@ export function PracticeDock({ viewReader, problemCallId, input, expanded, onExp
 				data-testid="practice-thinking-field"
 				className="m-1.5 rounded-[10px] border border-border/70 bg-background/60 transition-colors focus-within:border-primary/50"
 			>
-				<div className="px-2.5 pt-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+				<div className="flex items-center justify-between px-2.5 pt-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
 					YOUR THINKING
+					{!customInput && <AttachImageButton attachments={fieldImages} size="sm" />}
 				</div>
+				{!customInput && <ImageTray attachments={fieldImages} />}
 				<PathInput
 					value={thinking}
 					onValueChange={(value) => {
 						thinkingRef.current = value; editRevision.current++;
 						setThinking(value);
 					}}
+					onImageFiles={customInput ? undefined : (files) => { void fieldImages.add(files); }}
 					onKeyDown={(e) => {
 						if (!isInteractionScopeEligible(e.currentTarget, controller)) return;
 						// Esc ends dictation — stopPropagation claims it (the

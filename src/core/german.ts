@@ -197,6 +197,7 @@ const HARNESS_PHRASES: ReadonlyArray<readonly [string, string]> = [
 		"[Diese Antwort des Helfers ist fehlgeschlagen oder wurde unterbrochen; aufgezeichneter Text ist unvollständig.]",
 	],
 	["[This helper reply is now complete.]", "[Diese Antwort des Helfers ist jetzt vollständig.]"],
+	["[The learner attached images to this question; they follow this update.]", "[Der Lernende hat dieser Frage Bilder angehängt; sie folgen dieser Aktualisierung.]"],
 	// agent/tools/books.ts (search_books description + results), server/books.ts notes
 	[
 		"Search the books on this project's shelf (keywords plus meaning). Returns up to 8 pages, best first, each with the " +

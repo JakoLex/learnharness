@@ -54,7 +54,7 @@ describe("appearanceVars — the mapping the provider applies", () => {
 		assert.equal(vars["--background"], "#141414");
 		assert.equal(vars["--accent"], "#2a2a2a", "the hover surface keeps its hand-picked value");
 		assert.equal(vars["--lh-ink-strong"], "#e6e6e6", "emphasis = text on Default");
-		assert.equal(vars["--lh-prose-size"], "16px");
+		assert.equal(vars["--lh-prose-size"], "1rem");
 		assert.equal(vars["--lh-heading-weight"], "900");
 		assert.equal(vars["--font-prose"], undefined, "no font override at factory");
 		assert.equal(vars["--font-title"], undefined, "CMU stays");
@@ -84,7 +84,7 @@ describe("appearanceVars — the mapping the provider applies", () => {
 		assert.equal(vars["--card"], mocha.colors.surface, "un-overridden colors stay the theme's");
 		assert.equal(vars["--lh-warning"], "#fab387");
 		assert.equal(vars["--font-prose"], `"Georgia", var(--font-sans3), ui-sans-serif, system-ui, sans-serif`);
-		assert.equal(vars["--lh-prose-size"], "18px");
+		assert.equal(vars["--lh-prose-size"], "1.125rem");
 		assert.equal(vars["--font-title"], "var(--font-prose)", "serif off → titles follow the prose font");
 		assert.equal(vars["--lh-heading-weight"], "700");
 		assert.equal(vars["--lh-ink-strong"], "#ff0000");

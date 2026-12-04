@@ -17,6 +17,7 @@ import { createQuestionEditorLease, type QuestionEditorLease } from "./plugin-qu
 import { PluginQuestionPresentation, questionMountContext } from "./plugin-question-slots";
 import type { PreparePluginQuestionSubmission } from "./plugin-submission-adapters";
 import { Button } from "./ui/button";
+import { AttachImageButton, ImageTray, useImageAttachments } from "./image-attachments";
 
 const keyOf = (snapshot: PluginQuestionSnapshot) => pluginQuestionOccurrenceKey(snapshot.occurrence);
 
@@ -39,6 +40,10 @@ export function PluginQuestionDockContent({ viewReader, snapshot, chatId, draft,
 	const root = useRef<HTMLDivElement>(null);
 	const editor = useRef<HTMLDivElement>(null);
 	const thinking = useRef<HTMLDivElement>(null);
+	// Learner images on the thinking field (fork, owner 2026-12-04).
+	const thinkingImages = useImageAttachments();
+	const clearThinkingImages = thinkingImages.clear;
+	useEffect(() => { clearThinkingImages(); }, [snapshot.questionId, clearThinkingImages]);
 	const lease = useRef<QuestionEditorLease | null>(null);
 	const leaseRegistration = useRef(registration);
 	const leaseKey = useRef(keyOf(snapshot));
@@ -101,11 +106,11 @@ export function PluginQuestionDockContent({ viewReader, snapshot, chatId, draft,
 					...(now.snapshot.variant === "teach" && now.snapshot.input.type === "check" ? { readingThinking: now.draft.readingThinking } : {}),
 				};
 			};
-			if (prepareSubmission) await prepareSubmission(capture, valid);
+			if (prepareSubmission) await prepareSubmission(capture, valid, current.current.snapshot.showThinking ? thinkingImages.read : undefined);
 			else { await finishDictation(); if (valid()) await send(capture()); }
 		} catch { /* Failed transcript delivery must never submit a stale answer. */ }
 		finally { latch.current = false; setSubmitting(false); }
-	}, [controller, send, prepareSubmission]);
+	}, [controller, send, prepareSubmission, thinkingImages.read]);
 	const latestSubmit = useRef(submit); latestSubmit.current = submit;
 	useEnterSubmits(() => { void latestSubmit.current(); }, root);
 	useEffect(() => ownPluginQuestionKeys({
@@ -159,8 +164,9 @@ export function PluginQuestionDockContent({ viewReader, snapshot, chatId, draft,
 				<div data-testid={snapshot.showThinking ? "thinking-field" : undefined}
 					className={snapshot.showThinking ? "rounded-[10px] border border-border/70 bg-background/60 transition-colors focus-within:border-primary/50" : undefined}>
 					{snapshot.showThinking && <>
-						<div className="px-2.5 pt-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Your thinking</div>
-						<PathInput ref={thinking} value={draft.thinking} onValueChange={value => { draft.thinking = value; render(); }} onKeyDown={event => {
+						<div className="flex items-center justify-between px-2.5 pt-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Your thinking<AttachImageButton attachments={thinkingImages} size="sm" /></div>
+						<ImageTray attachments={thinkingImages} />
+						<PathInput ref={thinking} value={draft.thinking} onValueChange={value => { draft.thinking = value; render(); }} onImageFiles={files => { void thinkingImages.add(files); }} onKeyDown={event => {
 							if (composingQuestionKey(event) || pluginQuestionKeySuppressed(event)) return;
 							if (!isInteractionScopeEligible(event.currentTarget, controller)) return;
 							if (event.key === "Enter" && !event.altKey && (!event.shiftKey || event.metaKey || event.ctrlKey)) { event.preventDefault(); void submit(); }

@@ -21,7 +21,8 @@
  * Browser-safe: pure logic + types, no node builtins.
  */
 
-import type { AssistantMessage, ToolResultMessage } from "@earendil-works/pi-ai";
+import type { AssistantMessage, ImageContent, ToolResultMessage } from "@earendil-works/pi-ai";
+import { validatePluginSubmissionImageArray } from "./plugin-submissions.ts";
 import type { ChatRecord, SideChatAnchor, SideChatMessage, SideChatThread } from "./contracts/chat.ts";
 import type { LhMarkerMessage, LhMessage } from "./native-messages.ts";
 import type { LhViewMessage, LhViewPart } from "./view.ts";
@@ -158,6 +159,10 @@ function sideDeliveryLedger(messages: readonly LhMessage[]) {
  * supplies current helper snapshots, including in-flight text, at a main
  * model-request or dismissal boundary. No helper completion waits and no changes to prior entries.
  * `after` includes newly appended tool results, keeping their adjacency. */
+/** The note a side-question update carries when the learner attached
+ *  images; the images themselves follow on the wire (native-messages.ts). */
+export const SIDE_IMAGES_NOTE = "[The learner attached images to this question; they follow this update.]";
+
 export function sideConversationEntries(record: Pick<ChatRecord, "messages" | "sideChats">, after: readonly LhMessage[] = record.messages): LhMarkerMessage[] {
 	const { delivered, revisions } = sideDeliveryLedger(after);
 	const present = new Set(after.map((message) => message.id));
@@ -187,13 +192,14 @@ export function sideConversationEntries(record: Pick<ChatRecord, "messages" | "s
 		const label = message.role === "user" ? "Learner" : "Helper";
 		const kind = !previous ? "" : previous.text === message.text ? " (reply status update)" : extendsPrevious ? " (continued reply)" : " (updated wording of the earlier reply)";
 		const quoted = !previous ? (message.quotes ?? []).map((quote) => `Quoted tutor passage:\n${quote}`).join("\n\n") : "";
+		const attached = !previous && message.role === "user" && message.images?.length ? `\n${SIDE_IMAGES_NOTE}` : "";
 		const status = message.pending ? "\n[This helper reply is still generating; later text will arrive in a subsequent update.]" :
 			message.stopped ? "\n[The learner stopped this helper reply; it is incomplete.]" :
 			message.error !== undefined ? "\n[This helper reply failed or was interrupted; any recorded text is incomplete.]" :
 			previous?.pending ? "\n[This helper reply is now complete.]" : "";
 		return {
 			id, role: "custom", customType: "side-question",
-			content: `Recorded learner–helper conversation update\nConversation: ${threadId}\n\n${quoted ? `${quoted}\n\n` : ""}${label}${kind}:\n${text}${status}\n\nEnd of recorded learner–helper conversation update.`,
+			content: `Recorded learner–helper conversation update\nConversation: ${threadId}\n\n${quoted ? `${quoted}\n\n` : ""}${label}${kind}:\n${text}${attached}${status}\n\nEnd of recorded learner–helper conversation update.`,
 			// Store only the new suffix in the ledger too, not a growing full
 			// reply copy on every request. Old snapshot entries still decode.
 			details: { threadId, updates: [{ ...message, text, append: extendsPrevious === true }] }, display: false, timestamp: Date.parse(message.at) || 0,
@@ -228,7 +234,13 @@ export interface SideAskInput {
 	requestId?: string;
 	/** Current unsubmitted working; reference context, not a submitted answer. */
 	working?: string;
+	/** The learner's images with this question (fork, owner 2026-12-04):
+	 *  structurally validated here; the server decodes and resizes them. */
+	images?: ImageContent[];
 }
+
+/** At most this many images per side question (the composer's field limit). */
+export const SIDE_IMAGES_MAX = 4;
 
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 
@@ -261,13 +273,21 @@ export function parseSideAskInput(raw: unknown): SideAskInput {
 	const body = raw as Record<string, unknown>;
 	if (body.requestId !== undefined && (typeof body.requestId !== "string" || !ID_RE.test(body.requestId))) throw new SideChatInputError("requestId is invalid");
 	if (body.working !== undefined && (typeof body.working !== "string" || body.working.length > SIDE_QUESTION_MAX_CHARS)) throw new SideChatInputError("working is invalid or too long");
-	const extra = { ...(typeof body.requestId === "string" ? { requestId: body.requestId } : {}), ...(typeof body.working === "string" ? { working: body.working } : {}) };
+	const extra: Pick<SideAskInput, "requestId" | "working" | "images"> = { ...(typeof body.requestId === "string" ? { requestId: body.requestId } : {}), ...(typeof body.working === "string" ? { working: body.working } : {}) };
 	if (body.retry === true) {
 		if (typeof body.threadId !== "string" || !ID_RE.test(body.threadId)) throw new SideChatInputError("retry needs a valid threadId");
 		return { threadId: body.threadId, text: "", quotes: [], retry: true, ...extra };
 	}
 	const text = typeof body.text === "string" ? body.text.trim() : "";
-	if (!text) throw new SideChatInputError("text must be a non-empty string");
+	let images: ImageContent[] | undefined;
+	if (body.images !== undefined) {
+		try { images = validatePluginSubmissionImageArray(body.images); }
+		catch (error) { throw new SideChatInputError(error instanceof Error ? error.message : "images are invalid"); }
+		if (images.length > SIDE_IMAGES_MAX) throw new SideChatInputError(`at most ${SIDE_IMAGES_MAX} images per question`);
+		if (!images.length) images = undefined;
+	}
+	if (!text && !images) throw new SideChatInputError("text must be a non-empty string");
+	if (images) extra.images = images;
 	if (text.length > SIDE_QUESTION_MAX_CHARS) throw new SideChatInputError(`text exceeds ${SIDE_QUESTION_MAX_CHARS} characters`);
 	const quotesRaw = body.quotes ?? [];
 	if (!Array.isArray(quotesRaw) || quotesRaw.some((q) => typeof q !== "string")) {
@@ -310,8 +330,8 @@ export function newSideThread(anchor: SideChatAnchor, at = new Date().toISOStrin
 	return { id: `side_${anchor.messageId}`, anchor, open: true, createdAt: at, messages: [] };
 }
 
-export function newSideQuestion(text: string, quotes: readonly string[], at = new Date().toISOString()): SideChatMessage {
-	return { id: newMessageId(), role: "user", text, ...(quotes.length > 0 ? { quotes: [...quotes] } : {}), at };
+export function newSideQuestion(text: string, quotes: readonly string[], at = new Date().toISOString(), images?: readonly ImageContent[]): SideChatMessage {
+	return { id: newMessageId(), role: "user", text, ...(quotes.length > 0 ? { quotes: [...quotes] } : {}), ...(images?.length ? { images: images.map((image) => ({ ...image })) } : {}), at };
 }
 
 /** Is `partId` real, settled teacher prose in this record? The anchor's
@@ -575,6 +595,8 @@ export function sideChatLessonDocument(messages: readonly LhMessage[]): string {
 export interface SideModelTurn {
 	role: "user" | "assistant";
 	text: string;
+	/** user only: the learner's images with this turn. */
+	images?: ImageContent[];
 }
 
 function quoteBlocks(quotes: readonly string[] | undefined): string {
@@ -601,7 +623,7 @@ export function sideChatModelTurns(thread: SideChatThread, lessonDocument: strin
 			const quotes = quoteBlocks(message.quotes);
 			if (quotes) parts.push(`The learner highlighted:\n\n${quotes}`);
 			parts.push(`Side question: ${message.text}`);
-			turns.push({ role: "user", text: parts.join("\n\n") });
+			turns.push({ role: "user", text: parts.join("\n\n"), ...(message.images?.length ? { images: message.images } : {}) });
 		} else {
 			const notes: string[] = [];
 			if (message.stopped) notes.push("(The learner stopped this answer here.)");

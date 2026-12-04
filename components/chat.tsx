@@ -1,5 +1,6 @@
 "use client";
 
+import type { ImageContent } from "@earendil-works/pi-ai";
 import { apiFetch } from "@/components/api-fetch";
 import { projectHref, useProjectId } from "@/components/project-route";
 import { createContext, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -39,10 +40,11 @@ import { AnsweredCard } from "@/components/answered-card";
 import { MalformedQuestion } from "@/components/malformed-question";
 import { SubagentSteerCard } from "@/components/artifacts/steer-card";
 import { ChatSessionComposer } from "@/components/composer";
+import { ImageInputProvider, useImageAttachments, type ImageAttachments } from "@/components/image-attachments";
 import { useEnterSubmits } from "@/components/enter-submits";
 import { blurAfterPointerClick } from "@/components/focus-hygiene";
 import { dockStateKey } from "@/components/dock-state-key";
-import { clearOpeningPrompt, readOpeningPromptEntry, stashOpeningPrompt, OPENING_PROMPT_FAILURE } from "@/components/opening-prompt";
+import { clearOpeningPrompt, readOpeningPromptEntry, stashOpeningPrompt, takeOpeningImages, OPENING_PROMPT_FAILURE } from "@/components/opening-prompt";
 import { forwardDockWheel, useDockHeight } from "@/components/dock-height";
 import { createDockMorph, createDockWidthMorph } from "@/components/dock-morph";
 import { useAppearance } from "@/components/settings/appearance";
@@ -720,6 +722,17 @@ export function Chat({
 	catalogRef.current = catalog;
 	const [selectedModel, setSelectedModel] = useState<string | undefined>();
 	const recordSelectedModel = useCallback((model: string | undefined) => { submissionModel.observe(model); setSelectedModel(model); }, [submissionModel]);
+	// Learner images (fork, owner 2026-12-04): does the session's model see
+	// images? Unknown = yes (the server refuses non-vision models anyway,
+	// keeping the input). Every image field below reads it from context.
+	const seesImages = !selectedModel || !catalog ? true
+		: catalog.models.find((m) => `${m.provider}:${m.id}` === selectedModel)?.input.includes("image") ?? true;
+	const composerImages = useImageAttachments(seesImages);
+	// The reading field's images: they ride an ask-the-tutor message or the
+	// check answer (readingThinking channel); reset with the field.
+	const readingThinkingImages = useImageAttachments(seesImages);
+	const readingImagesClear = readingThinkingImages.clear;
+	useEffect(() => { readingImagesClear(); }, [pendingQuestionId, readingImagesClear]);
 	const [setupOpen, setSetupOpen] = useState(false);
 	/** The last explicitly-sent draft (composer send): the
 	 *  refusal flow restores it into the composer, where it waits for the
@@ -742,17 +755,22 @@ export function Chat({
 			question: { ...toClientQuestion(question), occurrence: { messageId: pending.messageId, contentIndex: pending.contentIndex, toolCallId: pending.toolCallId, toolName: pending.tool }, ...(question.questionType ? { questionType: question.questionType } : {}) },
 		};
 	};
-	const prepareBuiltin: PrepareBuiltinSubmission = ({ question, capture, isCurrent }: BuiltinSubmissionCapture) => {
+	const prepareBuiltin: PrepareBuiltinSubmission = ({ question, capture, isCurrent, captureImages }: BuiltinSubmissionCapture) => {
 		const target = builtinTarget(question), original = pending;
 		if (!target || !original || busyRef.current || compacting) return;
 		void runSubmission(target, () => {
 			const raw = capture();
 			saveQuestionDraft(original.key, { readingThinking: readingThinkingRef.current });
+			// Learner images (fork, owner 2026-12-04): the dock field's pictures
+			// are the answer in text mode, thinking beside a selection; the
+			// reading field's ride readingThinking on revealed checks.
+			const fieldImages = (captureImages?.() ?? []).map((image) => ({ ...image }));
+			const readingImages = requiresReveal ? readingThinkingImages.read().map((image) => ({ ...image })) : [];
 			return { type: "answer", answer: {
 				...(raw.dontKnow !== undefined ? { dontKnow: raw.dontKnow } : {}), ...(raw.values !== undefined ? { values: raw.values } : {}),
 				...(raw.other !== undefined ? { other: raw.other } : {}), ...(raw.text !== undefined ? { text: raw.text } : {}),
-				...(raw.confidence !== undefined ? { confidence: raw.confidence } : {}), images: [],
-			}, thinking: { text: raw.thinking ?? "", images: [] }, readingThinking: { text: requiresReveal ? readingThinkingRef.current : "", images: [] } };
+				...(raw.confidence !== undefined ? { confidence: raw.confidence } : {}), images: question.mode === "text" ? fieldImages : [],
+			}, thinking: { text: raw.thinking ?? "", images: question.mode === "text" ? [] : fieldImages }, readingThinking: { text: requiresReveal ? readingThinkingRef.current : "", images: readingImages } };
 		}, () => {
 			const now = pendingQuestionOf(submissionLive.current.nativeMessages);
 			return isCurrent() && !busyRef.current && now?.messageId === original.messageId && now.contentIndex === original.contentIndex && now.toolCallId === original.toolCallId && now.tool === original.tool;
@@ -772,11 +790,11 @@ export function Chat({
 		if (!surfaceTarget || !activeProblem || activeProblem.pluginProblem || !occurrence) return;
 		return { type: "thinking", sessionId: chatId, sessionKind: kind === "practice" ? "practice" : "teaching", surfaceTarget, channels: ["content"], problem: { occurrence, statement: (activeProblem.input as { statement: string }).statement } };
 	};
-	const prepareThinking: PrepareThinkingSubmission = (capture, clear) => {
+	const prepareThinking: PrepareThinkingSubmission = (capture, clear, captureImages) => {
 		const target = thinkingTarget();
 		if (!target || busyRef.current || compacting) return;
 		let captured = "";
-		void runSubmission(target, () => ({ type: "thinking", content: { text: captured = capture(), images: [] } }), () => !busyRef.current && JSON.stringify(activeProblemOccurrenceOf(submissionLive.current.nativeMessages)) === JSON.stringify(target.problem.occurrence), async (prepared, attempt) => {
+		void runSubmission(target, () => ({ type: "thinking", content: { text: captured = capture(), images: (captureImages?.() ?? []).map((image) => ({ ...image })) } }), () => !busyRef.current && JSON.stringify(activeProblemOccurrenceOf(submissionLive.current.nativeMessages)) === JSON.stringify(target.problem.occurrence), async (prepared, attempt) => {
 			if (prepared.type !== "thinking") return false;
 			if (!prepared.content.text.trim() && !prepared.content.images.length) throw new Error("Thinking text or images are required. Your input has been kept.");
 			attempt.deliver();
@@ -812,13 +830,17 @@ export function Chat({
 			question: { questionId: original.questionId, occurrence: original.occurrence, pluginId: original.pluginId, typeId: original.typeId, contractVersion: original.contractVersion, label: original.label, variant: original.variant, showThinking: original.showThinking },
 		};
 	};
-	const preparePluginQuestion: PreparePluginQuestionSubmission = (capture, isCurrent) => {
+	const preparePluginQuestion: PreparePluginQuestionSubmission = (capture, isCurrent, captureThinkingImages) => {
 		const target = pluginQuestionTarget();
 		if (!target || !pendingPlugin || busyRef.current || compacting) return Promise.resolve(false);
 		const original = pendingPlugin;
 		return runSubmission(target, () => {
 			const raw = capture();
-			return { type: "plugin-question-answer", answer: raw.answer, answerImages: [], thinking: { text: raw.thinking ?? "", images: [] }, readingThinking: { text: raw.readingThinking ?? "", images: [] } };
+			// Learner images (fork, owner 2026-12-04): the thinking field's and
+			// the reading field's pictures ride their channels.
+			const thinkingImages = (captureThinkingImages?.() ?? []).map((image) => ({ ...image }));
+			const readingImages = requiresReveal ? readingThinkingImages.read().map((image) => ({ ...image })) : [];
+			return { type: "plugin-question-answer", answer: raw.answer, answerImages: [], thinking: { text: raw.thinking ?? "", images: thinkingImages }, readingThinking: { text: raw.readingThinking ?? "", images: readingImages } };
 		}, () => isCurrent() && !busyRef.current && pendingPluginQuestionOf(submissionLive.current.nativeMessages)?.questionId === original.questionId, async (prepared, attempt) => {
 			if (prepared.type !== "plugin-question-answer") return false;
 			const images = submissionImages(prepared, target.channels);
@@ -828,18 +850,21 @@ export function Chat({
 			}, attempt.accepted, undefined, attempt.refused);
 		});
 	};
-	const prepareText = (supplied?: string, openingAccepted?: () => void, beforePost?: (captured: string) => boolean) => {
+	const prepareText = (supplied?: string, openingAccepted?: () => void, beforePost?: (captured: string) => boolean, suppliedImages?: readonly ImageContent[]) => {
 		const target = textTarget();
 		if (!target || pendingRef.current || pluginOwnsDock || activeProblemRef.current || compacting) return Promise.resolve(false);
 		if (!busyRef.current && zeroKeys) { setSetupOpen(true); return Promise.resolve(false); }
 		if (!busyRef.current && selectedModelUnavailable(catalog, selectedModel)) { openModelPicker(); return Promise.resolve(false); }
 		let captured = "", capturedRevision = 0;
-		return runSubmission(target, () => { capturedRevision = composerEditRevision.current; return { type: "text", content: { text: captured = supplied ?? textRef.current.trim(), images: [] } }; }, () => submissionLive.current.ready && !pendingQuestionOf(submissionLive.current.nativeMessages) && !pendingPluginQuestionOf(submissionLive.current.nativeMessages) && !activeProblemOf(submissionLive.current.nativeMessages), async (prepared, attempt) => {
+		// The composer's images ride a typed send, never a supplied text
+		// (opening prompts, sendText from cards).
+		const capturedImages = supplied === undefined ? composerImages.read() : suppliedImages ?? [];
+		return runSubmission(target, () => { capturedRevision = composerEditRevision.current; return { type: "text", content: { text: captured = supplied ?? textRef.current.trim(), images: capturedImages.map((image) => ({ ...image })) } }; }, () => submissionLive.current.ready && !pendingQuestionOf(submissionLive.current.nativeMessages) && !pendingPluginQuestionOf(submissionLive.current.nativeMessages) && !activeProblemOf(submissionLive.current.nativeMessages), async (prepared, attempt) => {
 			if (prepared.type !== "text") return false;
 			if (!prepared.content.text.trim() && !prepared.content.images.length) throw new Error("Message text or images are required. Your input has been kept.");
 			if (beforePost && !beforePost(captured)) { attempt.cancel(); return false; }
 			draftRef.current = captured;
-			const accepted = () => { if (composerEditRevision.current === capturedRevision && textRef.current.trim() === captured) applyText(""); openingAccepted?.(); attempt.accepted(); };
+			const accepted = () => { if (composerEditRevision.current === capturedRevision && textRef.current.trim() === captured) applyText(""); if (capturedImages.length && supplied === undefined) composerImages.clear(capturedImages); openingAccepted?.(); attempt.accepted(); };
 			attempt.deliver();
 			if (busyRef.current) return steer(prepared.content.text, prepared.content.images, accepted, attempt.refused);
 			return send({ type: "text", text: prepared.content.text, ...(prepared.content.images.length ? { images: prepared.content.images.map(image => ({ ...image })) } : {}) }, accepted, undefined, attempt.refused);
@@ -858,6 +883,8 @@ export function Chat({
 		}
 		setOpeningError(false);
 		draftRef.current = prompt; // The existing 503 flow must restore it too.
+		// The new-session page's images (in memory, same-tab only).
+		const openingImages = captureNative ? [] : takeOpeningImages(chatId);
 		void prepareText(captureNative ? undefined : prompt, () => {
 			clearOpeningPrompt(chatId);
 			openingDraftRef.current = null;
@@ -867,10 +894,12 @@ export function Chat({
 			const saved = stashOpeningPrompt(chatId, captured, true);
 			if (!saved) setOpeningError(true);
 			return saved;
-		}).then(accepted => {
+		}, openingImages).then(accepted => {
 			if (!accepted && openingMountedRef.current && openingDraftRef.current === prompt && !textRef.current) {
 				applyText(prompt);
 			}
+			// A refused opening keeps its pictures: back into the composer.
+			if (!accepted && openingMountedRef.current) composerImages.put(openingImages);
 		});
 	};
 
@@ -1141,13 +1170,15 @@ export function Chat({
 		async (opened: boolean) => {
 			const p = pendingRef.current;
 			const text = readingThinkingRef.current.trim();
-			if (!p || !text) return;
+			const images = readingThinkingImages.read();
+			if (!p || (!text && !images.length)) return;
 			const question = (p.input as { question?: string } | null)?.question ?? "";
 			clearReadingThinking();
-			const ok = await deferQuestion(p.toolCallId, deferredAnswer(toolQuestionKind(p.tool), question, opened), text);
-			if (!ok && !readingThinkingRef.current) applyReadingThinking(text);
+			const ok = await deferQuestion(p.toolCallId, deferredAnswer(toolQuestionKind(p.tool), question, opened), text, images);
+			if (ok) readingThinkingImages.clear(images);
+			else if (!readingThinkingRef.current) applyReadingThinking(text);
 		},
-		[deferQuestion, clearReadingThinking, applyReadingThinking],
+		[deferQuestion, clearReadingThinking, applyReadingThinking, readingThinkingImages.read, readingThinkingImages.clear],
 	);
 	submissionLive.current.ready = !compacting && reconciliation === "ready";
 	// A failed model response (issue #110): Retry keeps the saved input
@@ -1200,9 +1231,9 @@ export function Chat({
 		teachTurnEndedOpen(nativeMessages);
 	const sendNext = useCallback(() => {
 		if ((!nextReady && !continueReady) || submissionRunner.occupied) return;
-		if (pendingTextInput) { void prepareText(); return; }
+		if (pendingTextInput || composerImages.images.length) { void prepareText(); return; }
 		void send(nextReady ? { type: "next" } : { type: "teach-continue" });
-	}, [nextReady, continueReady, send, submissionRunner, pendingTextInput]);
+	}, [nextReady, continueReady, send, submissionRunner, pendingTextInput, composerImages.images.length]);
 
 	/* ENTER FROM ANYWHERE (owner round 16 refinement, 2026-10-06 —
 	 * keyboard-first): the move-on must not require composer focus. The
@@ -1687,6 +1718,7 @@ export function Chat({
 				openImage: image => setFigureFocus({ image }),
 			}}
 		>
+		<ImageInputProvider seesImages={seesImages}>
 		<JobsContext.Provider value={jobs}>
 		<CitationActionsContext.Provider value={citationActions}>
 		<BookCitationContext.Provider value={consultedPages}>
@@ -2183,6 +2215,7 @@ export function Chat({
 					requiresReveal={requiresReveal}
 					readingThinking={readingThinkingSeed.value}
 					readingThinkingRevision={readingThinkingSeed.revision}
+					readingThinkingImages={readingThinkingImages}
 					onReadingThinking={(value) => { applyReadingThinking(value); if (pendingPlugin) pluginQuestionDraft(pendingPlugin).readingThinking = value; }}
 					onAskTutor={askTutorAvailable ? askTutor : undefined}
 					phase={phases.at(-1) ?? "probe"}
@@ -2223,6 +2256,7 @@ export function Chat({
 							busy={busy}
 							value={textRef.current}
 							pendingInput={pendingTextInput}
+							images={composerImages}
 							revision={composerDraftRevision}
 							onChange={recordComposerText}
 							inputRef={composerInputRef}
@@ -2271,7 +2305,7 @@ export function Chat({
 							readDraft={sideThread.draftFor.bind(null, sideThread.state.threadId)}
 							dictation={sideDictationFor(sideThread.state.threadId)}
 							onDraftChange={sideThread.saveDraft.bind(null, sideThread.state.threadId)}
-							onAsk={(text, retry) => sideThread.ask(text, retry, sideThread.state!.threadId)}
+							onAsk={(text, retry, images) => sideThread.ask(text, retry, sideThread.state!.threadId, images)}
 							onStop={sideThread.stop}
 							onExpand={sideThread.expand}
 							onFloat={sideThread.float}
@@ -2290,7 +2324,7 @@ export function Chat({
 						dictation={sideDictationFor(sideThread.state.threadId)}
 						onDraftChange={sideThread.saveDraft.bind(null, sideThread.state.threadId)}
 						composer={() => composerInputRef.current}
-						onAsk={(text, retry) => sideThread.ask(text, retry, sideThread.state!.threadId)}
+						onAsk={(text, retry, images) => sideThread.ask(text, retry, sideThread.state!.threadId, images)}
 						onStop={sideThread.stop}
 						onExpand={sideThread.expand}
 						onFloat={sideThread.float}
@@ -2337,6 +2371,7 @@ export function Chat({
 		</BookCitationContext.Provider>
 		</CitationActionsContext.Provider>
 		</JobsContext.Provider>
+		</ImageInputProvider>
 		</SessionMermaidContext.Provider>
 		{/* The BYOK setup flow (owner, 2026-09-22): one mount serves the
 		    persistent CTA, the refused-send interception, and the job cards'
@@ -2501,6 +2536,7 @@ export function DockOverlay({
 	requiresReveal,
 	readingThinking,
 	readingThinkingRevision,
+	readingThinkingImages,
 	onReadingThinking,
 	onAskTutor,
 	phase,
@@ -2563,6 +2599,8 @@ export function DockOverlay({
 	 *  the submit + dismissal seams (outside this overlay) can merge it. */
 	readingThinking: string;
 	readingThinkingRevision: number;
+	/** The reading field's learner images (fork, owner 2026-12-04). */
+	readingThinkingImages?: ImageAttachments;
 	onReadingThinking: (v: string) => void;
 	/** Ask the tutor first (2026-10-28): park the check and send the field's
 	 *  text; `opened` = the learner had revealed the check. Absent = not
@@ -3014,9 +3052,12 @@ export function DockOverlay({
 		if (el) widthMorphRef.current?.layout(el, adaptedW ?? DOCK_W, measureBlock);
 	});
 
+	// Fork (owner, 2026-12-04): on a phone an expanded question takes the
+	// whole screen (globals.css .lh-dock-sheet, below 640px only).
+	const phoneSheet = expanded && (!!pending || !!pluginQuestion);
 	return (
-		<div className="pointer-events-none absolute inset-x-0 bottom-0" style={{ right: sbInset }}>
-			<div className="h-24 bg-gradient-to-t from-background via-background/85 to-transparent" />
+		<div className={`pointer-events-none absolute inset-x-0 bottom-0${phoneSheet ? " lh-dock-sheet" : ""}`} style={{ right: sbInset }}>
+			<div className="lh-dock-fade h-24 bg-gradient-to-t from-background via-background/85 to-transparent" />
 			<div ref={blockRef} className="relative bg-background pb-5">
 				<div ref={dockRef} data-dock-width={adaptedW ?? undefined} className={DOCK} style={adaptedW ? { maxWidth: adaptedW } : undefined}>
 					<div ref={viewportRef} data-dock-viewport="" className="pointer-events-auto">
@@ -3038,6 +3079,7 @@ export function DockOverlay({
 					{(pending || pluginQuestion) && requiresReveal && (
 						<ReadingThinkingField
 							inputRef={readingInputRef}
+							images={readingThinkingImages}
 							askable={!!pending && !pluginQuestion}
 							value={readingThinking}
 							revision={readingThinkingRevision}

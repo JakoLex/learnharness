@@ -16,7 +16,8 @@ import { useModelSetup, selectedModelUnavailable, openModelPicker, ZeroKeysPill 
 import { StatsBar } from "@/components/stats-bar";
 import { ChainTableOverlay } from "@/components/chain-table.tsx";
 import { ComposerActions, NodePickerControl } from "@/components/composer-actions";
-import { OPENING_PROMPT_FAILURE } from "@/components/opening-prompt";
+import { OPENING_PROMPT_FAILURE, stashOpeningImages } from "@/components/opening-prompt";
+import { useImageAttachments, type ImageAttachments } from "@/components/image-attachments";
 import { SessionStarter } from "@/components/start-session";
 import type { ChatSettings, GraphSnapshot } from "@/src/core";
 
@@ -84,7 +85,10 @@ export function DraftShell({
 	onOpenPicker,
 	onClearPicks,
 	overlay,
+	images,
 }: {
+	/** The first message's learner images (fork, owner 2026-12-04). */
+	images?: ImageAttachments;
 	busy: boolean;
 	text: string;
 	onChange: (v: string) => void;
@@ -214,6 +218,7 @@ export function DraftShell({
 										// started yet, so the composer must not read like one is in
 										// flight.
 										placeholder={mode === "practice" ? "What do you want to practice?" : "What do you want to learn?"}
+										images={images}
 									/>
 								</div>
 								<StatsBar
@@ -290,6 +295,13 @@ export function NewSession({ initialConfigured, mode = "teach" }: { initialConfi
 	// the learner sends the draft themselves.
 	const { catalog, configured, zeroKeys } = useModelSetup(initialConfigured);
 	const [setupOpen, setSetupOpen] = useState(false);
+	// The first message's images (fork, owner 2026-12-04): handed to the new
+	// session in memory; the strong slot's model decides whether it sees them.
+	const strongModel = catalog?.slots.strong?.model;
+	const seesImages = !strongModel || !catalog ? true
+		: catalog.models.find((m) => m.provider === strongModel.provider && m.id === strongModel.id)?.input.includes("image") ?? true;
+	const openingImages = useImageAttachments(seesImages);
+	const openingImagesRef = useRef(openingImages); openingImagesRef.current = openingImages;
 
 	const send = useCallback(() => {
 		const draft = textRef.current.trim();
@@ -319,7 +331,12 @@ export function NewSession({ initialConfigured, mode = "teach" }: { initialConfi
 		void startDraftSession(draft, apiFetch, mode === "practice" ? "practice" : undefined, mode === "practice" ? picksRef.current : undefined,
 			starterRef.current, JSON.stringify(catalog?.slots.strong))
 			.then((target) => {
-				if (target) router.push(target);
+				if (target) {
+					const id = /\/chat\/([^/?#]+)/.exec(target)?.[1];
+					const images = openingImagesRef.current;
+					if (id) { stashOpeningImages(id, images.read()); images.clear(); }
+					router.push(target);
+				}
 				else { startingRef.current = false; setBusy(false); }
 			})
 			.catch(() => {
@@ -332,6 +349,7 @@ export function NewSession({ initialConfigured, mode = "teach" }: { initialConfi
 	return (
 		<>
 			<DraftShell
+				images={openingImages}
 				busy={busy}
 				startError={startError}
 				text={text}

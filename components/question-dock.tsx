@@ -42,6 +42,7 @@ import {
 	type Phase3,
 } from "@/src/core";
 import type { PrepareBuiltinSubmission } from "./plugin-submission-adapters";
+import { AttachImageButton, ImageTray, useImageAttachments } from "@/components/image-attachments";
 import { CONFIDENCE_COLORS, confidenceRailStyle } from "@/components/confidence-rail";
 import {
 	ANSWER_COLUMN_FRAME,
@@ -511,9 +512,15 @@ function QuestionDockForm({
 
 	const toggle = (idx: number) => setSel(toggleOption(selectMode, sel, idx));
 
+	// Learner images (fork, owner 2026-12-04): the field's pictures — the
+	// answer itself in text mode (a photo of the handwritten working is a
+	// complete answer), the thinking channel beside a selection.
+	const fieldImages = useImageAttachments();
+	const clearFieldImages = fieldImages.clear;
+	useEffect(() => { clearFieldImages(); }, [qd.id, clearFieldImages]);
 	const nativeCanSubmit =
 		qd.mode === "text"
-			? text.trim().length > 0
+			? text.trim().length > 0 || fieldImages.images.length > 0
 			: sel.dontKnow || (sel.otherSelected && other.trim().length > 0) || sel.selected.size > 0;
 
 	const canSubmit = nativeCanSubmit || hasPendingInput?.(qd) === true;
@@ -538,7 +545,7 @@ function QuestionDockForm({
 	const submit = () => {
 		if (!canSubmit || compactionRunning || preparing) return;
 		if (onPrepareSubmission) {
-			onPrepareSubmission({ question: qd, isCurrent: () => mounted.current && currentQuestion.current === qd && isInteractionScopeEligible(rootRef.current, controller), capture: captureRequest });
+			onPrepareSubmission({ question: qd, isCurrent: () => mounted.current && currentQuestion.current === qd && isInteractionScopeEligible(rootRef.current, controller), capture: captureRequest, captureImages: fieldImages.read });
 			return;
 		}
 		/* FINISH DICTATION FIRST (owner, 2026-10-01): Enter may arrive while
@@ -1124,9 +1131,11 @@ function QuestionDockForm({
 					data-testid={qd.mode === "text" ? "answer-field" : "thinking-field"}
 					className="rounded-[10px] border border-border/70 bg-background/60 transition-colors focus-within:border-primary/50"
 				>
-					<div className="px-2.5 pt-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+					<div className="flex items-center justify-between px-2.5 pt-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
 						{qd.mode === "text" ? "Your answer" : "YOUR THINKING"}
+						<AttachImageButton attachments={fieldImages} size="sm" />
 					</div>
+					<ImageTray attachments={fieldImages} />
 					{qd.mode === "text" ? (
 						<PathInput
 							value={text}
@@ -1134,6 +1143,7 @@ function QuestionDockForm({
 								answerTextRef.current = value;
 								setText(value);
 							}}
+							onImageFiles={(files) => { void fieldImages.add(files); }}
 							onKeyDown={(e) => {
 								if (!isInteractionScopeEligible(e.currentTarget, controller)) return;
 								// Esc ends dictation (the dictate decisions: click-again
@@ -1164,6 +1174,7 @@ function QuestionDockForm({
 								thinkingTextRef.current = value;
 								setThinking(value);
 							}}
+							onImageFiles={(files) => { void fieldImages.add(files); }}
 							onKeyDown={(e) => {
 								if (!isInteractionScopeEligible(e.currentTarget, controller)) return;
 								// Esc ends dictation (the dictate decisions: click-again

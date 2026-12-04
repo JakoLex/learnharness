@@ -49,7 +49,8 @@ import { Hint } from "@/components/ui/hint";
 import { BUNDLED_READING_FONTS, useAppearance } from "./appearance.tsx";
 import { FontMenuList } from "./model-menu";
 import { ThemeCards } from "./theme-cards.tsx";
-import { CommitInput, SettingsMenuTrigger, SettingsRow, Toggle } from "./controls.tsx";
+import { CommitInput, SettingsMenuTrigger, SettingsRow, SettingsSlider, Toggle } from "./controls.tsx";
+import { readUiZoom, UI_ZOOM_MAX, UI_ZOOM_MIN, UI_ZOOM_STEP, writeUiZoom } from "@/components/ui-zoom";
 
 /** The slider position past the last width step: Full (no cap). */
 const TRANSCRIPT_FULL_POSITION = TRANSCRIPT_WIDTH_MAX_REM + TRANSCRIPT_WIDTH_STEP_REM;
@@ -65,6 +66,18 @@ export function transcriptWidthLabel(rem: number | null): string {
  * a local draft while dragging; the section PUT happens once, on the
  * native `change` (release / keyboard step) — not one write per tick.
  */
+/** The per-device UI scale (fork, owner 2026-12-04): multiplies the
+ *  automatic scaling by window width; stored in this browser only. */
+function UiZoomSlider() {
+	const [zoom, setZoom] = useState(1);
+	useEffect(() => { setZoom(readUiZoom()); }, []);
+	return (
+		<SettingsSlider label="UI scale" showLabel={false} min={UI_ZOOM_MIN * 100} max={UI_ZOOM_MAX * 100} step={UI_ZOOM_STEP * 100}
+			value={Math.round(zoom * 100)} display={`${Math.round(zoom * 100)} %`}
+			onChange={(percent) => setZoom(writeUiZoom(percent / 100))} />
+	);
+}
+
 function TranscriptWidthSlider({ value, onCommit }: { value: number | null; onCommit: (rem: number | null) => void }) {
 	const position = value ?? TRANSCRIPT_FULL_POSITION;
 	const [draft, setDraft] = useState(position);
@@ -98,7 +111,7 @@ function TranscriptWidthSlider({ value, onCommit }: { value: number | null; onCo
 				onChange={(e) => setDraft(Number(e.target.value))}
 				className="h-1.5 w-40 accent-primary"
 			/>
-			<span data-testid="transcript-width-value" className="w-12 text-right text-[11px] tabular-nums text-muted-foreground">{transcriptWidthLabel(draftRem)}</span>
+			<span data-testid="transcript-width-value" className="w-12 text-right text-[0.6875rem] tabular-nums text-muted-foreground">{transcriptWidthLabel(draftRem)}</span>
 		</span>
 	);
 }
@@ -507,6 +520,9 @@ export function AppearanceSection({
 					// Full = absence (the unset representation for numbers).
 					onCommit={(rem) => { void onSectionChange({ ...appearance, transcriptMaxWidth: rem ?? undefined }); }}
 				/>
+			</SettingsRow>
+			<SettingsRow label="UI scale" hint="This device only — on top of the automatic scaling by window width" testid="row-ui-zoom">
+				<div className="w-40"><UiZoomSlider /></div>
 			</SettingsRow>
 			<SettingsRow label="Adapt question layout" testid="row-adaptive-questions">
 				<Toggle

@@ -7,6 +7,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { serializeCitation, sideSegmentId, type LhMessage, type TextSelector, type SideChatMessage, type SideChatThread } from "@/src/core";
 import { useServerEvent, useServerResync } from "./server-events";
 import { apiFetch } from "./api-fetch";
+import type { ImageContent } from "@earendil-works/pi-ai";
 
 export type SideThreadAnchor = { kind: "range"; range: Range } | { kind: "element"; element: HTMLElement } | { kind: "composer" };
 export interface SidePassage { text: string; sourceMessageId: string; selector?: Omit<TextSelector, "text"> }
@@ -75,7 +76,7 @@ export function useSideThread(chatId: string, messages: readonly LhMessage[], ge
 	const serial = useRef(0);
 	const revision = useRef(0);
 	const refreshSerial = useRef(0);
-	const uncertain = useRef<{ segmentId: string; text: string; quote?: string; requestId: string } | null>(null);
+	const uncertain = useRef<{ segmentId: string; text: string; quote?: string; requestId: string; imageKey?: string } | null>(null);
 	const drafts = useRef(new Map<string, string>());
 	const [, syncExternalDraft] = useState(0);
 	const draftFor = useCallback((threadId: string) => drafts.current.get(threadId) ?? "", []);
@@ -166,16 +167,17 @@ export function useSideThread(chatId: string, messages: readonly LhMessage[], ge
 		connection.current?.controller.abort(); connection.current = null;
 		dispatch({ type: "close" });
 	}, []);
-	const ask = useCallback(async (text: string, retry = false, expectedThreadId?: string): Promise<boolean> => {
+	const ask = useCallback(async (text: string, retry = false, expectedThreadId?: string, images?: readonly ImageContent[]): Promise<boolean> => {
 		const current = stateRef.current;
-		if (!current || (expectedThreadId && expectedThreadId !== current.threadId) || current.answering || (!text.trim() && !retry)) return false;
+		if (!current || (expectedThreadId && expectedThreadId !== current.threadId) || current.answering || (!text.trim() && !images?.length && !retry)) return false;
 		const passage = current.pendingPassage;
 		const quote = passage ? serializeCitation({ version: 1, chatId, messageId: passage.sourceMessageId, text: passage.text,
 			...(passage.selector ?? { start: 0, end: passage.text.length, prefix: "", suffix: "" }) }) : undefined;
 		const previous = uncertain.current;
-		const requestId = previous?.segmentId === current.segmentId && previous.text === text && previous.quote === quote
+		const imageKey = (images ?? []).map((image) => `${image.mimeType}:${image.data.length}:${image.data.slice(-16)}`).join("|");
+		const requestId = previous?.segmentId === current.segmentId && previous.text === text && previous.quote === quote && previous.imageKey === imageKey
 			? previous.requestId : `ask_${crypto.randomUUID().replaceAll("-", "")}`;
-		uncertain.current = { segmentId: current.segmentId, text, quote, requestId };
+		uncertain.current = { segmentId: current.segmentId, text, quote, requestId, imageKey };
 		connection.current?.controller.abort();
 		const controller = new AbortController(); const token = ++serial.current;
 		connection.current = { controller, token };
@@ -188,7 +190,7 @@ export function useSideThread(chatId: string, messages: readonly LhMessage[], ge
 				method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
 				body: JSON.stringify({ ...(existing ? { threadId: current.threadId } : { anchor: {
 					messageId: current.segmentId, partId: `${current.segmentId}-t0`, blockIndex: 0, blockText: "This teaching segment and its question.",
-				} }), text, quotes: passage ? [passage.text] : [], ...(quote ? { quoteCitations: [quote] } : {}), requestId, ...(retry ? { retry: true, threadId: current.threadId } : {}), ...(working ? { working } : {}) }),
+				} }), text, quotes: passage ? [passage.text] : [], ...(quote ? { quoteCitations: [quote] } : {}), requestId, ...(retry ? { retry: true, threadId: current.threadId } : {}), ...(working ? { working } : {}), ...(!retry && images?.length ? { images } : {}) }),
 			});
 			if (!response.ok) { await consume(response, current.threadId, token); return false; }
 			// Accepted and durable before streaming: the UI can clear its draft.

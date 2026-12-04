@@ -15,7 +15,7 @@
 
 import { apiFetch } from "@/components/api-fetch";
 import type { AgentEvent } from "@earendil-works/pi-agent-core";
-import type { ToolResultMessage } from "@earendil-works/pi-ai";
+import type { ImageContent, ToolResultMessage } from "@earendil-works/pi-ai";
 import {
 	needsContinuation,
 	activeProblemOf,
@@ -966,7 +966,7 @@ export class SessionModel {
 			this.unconfirmedAnswers.set(result.id, expectedKey ?? input.toolCallId);
 			// Ask the tutor first: the parked check's result, then his message —
 			// the same order the server's write-ahead persists.
-			if (input.type === "defer") optimistic.push({ ...newUserMessage(input.text), id: localId() });
+			if (input.type === "defer") optimistic.push({ ...newUserMessage(input.text, input.images), id: localId() });
 		}
 		if (optimistic.length > 0) this.mutate(() => {
 			this.tail = [...this.tail, ...optimistic];
@@ -1129,8 +1129,8 @@ export class SessionModel {
 	 *  the learner's message — one input event, one turn. Resolves true
 	 *  only when the POST was acknowledged (the caller restores the text
 	 *  otherwise — nothing gets lost). */
-	deferQuestion(toolCallId: string, answer: QuestionAnswerData, text: string): Promise<boolean> {
-		return this.send({ type: "defer", toolCallId, answer, text });
+	deferQuestion(toolCallId: string, answer: QuestionAnswerData, text: string, images?: readonly ImageContent[]): Promise<boolean> {
+		return this.send({ type: "defer", toolCallId, answer, text, ...(images?.length ? { images: images.map((image) => ({ ...image })) } : {}) });
 	}
 
 	/** The dismissal path (owner design 2026-10-03, "A2"): the skipped

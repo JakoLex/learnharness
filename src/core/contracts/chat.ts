@@ -6,6 +6,7 @@
  * master. Pure types + protocol docs + tiny pure helpers. See docs/archive/vision.md.
  */
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
+import type { ImageContent } from "@earendil-works/pi-ai";
 import type { LhMessage } from "../native-messages.ts";
 import type { ContextComposition } from "../context-composition.ts";
 import type { Phase3 } from "../phases.ts";
@@ -135,6 +136,9 @@ export interface SideChatMessage {
 	text: string;
 	/** user only: the passages the learner attached to this question. */
 	quotes?: string[];
+	/** user only: the learner's images with this question (processed native
+	 *  blocks). The helper sees them, and so does the tutor with the update. */
+	images?: ImageContent[];
 	/** Matching canonical Tutor quote links retain each passage's actual
 	 * native source and exact-text selector, independent of segment identity.
 	 * Legacy string-only quotes remain readable without a guessed target. */

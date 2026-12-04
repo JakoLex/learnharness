@@ -7,6 +7,7 @@ import { composingQuestionKey, pluginQuestionKeySuppressed } from "./plugin-ques
 import { PathInput } from "@/components/path-input";
 import { useOptionalInteractionLayers } from "./interaction-layers";
 import { isInteractionScopeEligible } from "./plugin-input-focus";
+import { AttachImageButton, ImageTray, type ImageAttachments } from "@/components/image-attachments";
 
 /**
  * The ask-the-tutor field (2026-10-28; born as the reading-thinking field,
@@ -41,6 +42,7 @@ export function ReadingThinkingField({
 	askable = false,
 	claim,
 	inputRef,
+	images,
 }: {
 	value: string;
 	revision: number;
@@ -62,6 +64,9 @@ export function ReadingThinkingField({
 	/** Primary dictation claim — true while the check is behind its reveal. */
 	claim: boolean;
 	inputRef?: RefObject<HTMLDivElement | null>;
+	/** The field's learner images (fork, owner 2026-12-04): they ride the
+	 *  question to the tutor, or the check answer as readingThinking images. */
+	images?: ImageAttachments;
 }) {
 	const controller = useOptionalInteractionLayers();
 	const [draft, setDraft] = useState(value);
@@ -78,12 +83,13 @@ export function ReadingThinkingField({
 		useCallback((text: string) => applyDraft(joinDictation(draftRef.current, text)), [applyDraft]),
 		claim,
 	);
-	const canSend = askable && onAsk !== undefined && draft.trim().length > 0;
+	const canSend = askable && onAsk !== undefined && (draft.trim().length > 0 || (images?.images.length ?? 0) > 0);
 	const field = (
 		<PathInput
 			ref={inputRef}
 			value={draft}
 			onValueChange={applyDraft}
+			onImageFiles={images ? (files) => { void images.add(files); } : undefined}
 			/* py-0.5 (owner round, 2026-10-07): the scrollbar fix. Source
 			   Sans 3's font box is 22px at 16px; lh-input's 1.25 leading
 			   gives a 20px line box — the content area sticks 1px below the
@@ -155,9 +161,11 @@ export function ReadingThinkingField({
 			data-testid="reading-thinking-field"
 			className="pointer-events-auto mb-2 rounded-2xl border bg-card/60 px-3 py-2 transition-colors focus-within:border-primary/50"
 		>
-			<div className="pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+			<div className="flex items-center justify-between pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
 				{askable ? "Ask the tutor" : "Thinking while reading"}
+				{images && <AttachImageButton attachments={images} size="sm" />}
 			</div>
+			{images && <ImageTray attachments={images} className="flex flex-wrap items-center gap-2 pb-2" />}
 			{askable ? (
 				<div className="flex items-end gap-2">
 					{field}

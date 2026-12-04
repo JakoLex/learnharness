@@ -4,6 +4,8 @@
  * the chat page loads. Storage is required for automatic delivery, not an
  * optional best-effort side effect of navigating away from the source draft.
  */
+import type { ImageContent } from "@earendil-works/pi-ai";
+
 export const OPENING_PROMPT_FAILURE = "Couldn’t open the session. Your message is still here. Try sending again.";
 
 export interface OpeningPrompt {
@@ -57,3 +59,20 @@ export function clearOpeningPrompt(id: string): boolean {
 		return false;
 	}
 }
+
+// ─── opening images (fork, owner 2026-12-04) ────────────────────────────────
+// A new session's first message may carry learner images. They are too large
+// for sessionStorage, so they cross the same-tab navigation in memory: a
+// reload loses them (the text survives via storage, as before).
+const openingImages = new Map<string, readonly ImageContent[]>();
+
+export function stashOpeningImages(id: string, images: readonly ImageContent[]): void {
+	if (images.length) openingImages.set(id, images.map((image) => ({ ...image })));
+}
+
+export function takeOpeningImages(id: string): readonly ImageContent[] {
+	const images = openingImages.get(id) ?? [];
+	openingImages.delete(id);
+	return images;
+}
+

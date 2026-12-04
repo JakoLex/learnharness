@@ -123,7 +123,7 @@ export function GraphReviewControl({
 					className="absolute right-0 top-full mt-2 flex max-h-[70vh] w-96 max-w-[calc(100vw-1.5rem)] flex-col rounded-xl border bg-card/95 text-xs shadow-lg backdrop-blur"
 				>
 					<div className={`flex flex-col gap-2 p-3 ${protocol && protocol.entries.length > 0 ? "border-b" : ""}`}>
-						<span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Graph review</span>
+						<span className="text-[0.625rem] font-medium uppercase tracking-wide text-muted-foreground">Graph review</span>
 						{running ? (
 							<p className="text-muted-foreground">
 								Running — {protocol?.phase ? PHASE_LABEL[protocol.phase] : "starting"}… Changes appear below as they are made.
@@ -256,9 +256,9 @@ function ReviewEntryRow({
 				onClick={() => onFocusNode(focus)}
 				className="flex w-full flex-col gap-1 px-3 py-2 text-left transition-colors hover:bg-accent disabled:cursor-default disabled:hover:bg-transparent"
 			>
-				<span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{title}</span>
+				<span className="text-[0.625rem] font-medium uppercase tracking-wide text-muted-foreground">{title}</span>
 				{body}
-				{entry.reason && <span className="text-[11px] italic text-muted-foreground">{entry.reason}</span>}
+				{entry.reason && <span className="text-[0.6875rem] italic text-muted-foreground">{entry.reason}</span>}
 			</button>
 		</li>
 	);

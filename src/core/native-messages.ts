@@ -662,6 +662,18 @@ function germanTextParts(message: Message): Message {
 
 /** A learner-voiced message: only the fixed description of its citation
  *  block turns German; his own words stay exactly as he wrote them. */
+/** The learner images a side-question update carries (its user messages'). */
+function sideQuestionImages(details: unknown): ImageContent[] {
+	const updates = (details as { updates?: unknown } | null)?.updates;
+	if (!Array.isArray(updates)) return [];
+	return updates.flatMap((update) => {
+		const u = update as { role?: unknown; images?: unknown };
+		return u.role === "user" && Array.isArray(u.images)
+			? (u.images as ImageContent[]).filter((image) => image?.type === "image" && typeof image.data === "string" && typeof image.mimeType === "string")
+			: [];
+	});
+}
+
 function germanCitationBlock(message: Message): Message {
 	const swap = (text: string) => {
 		const at = text.lastIndexOf("\n\n<tutor_citations>\n");
@@ -770,7 +782,9 @@ export function toLlmMessages(messages: readonly AgentMessage[], language?: Tuto
 				role: "user",
 				content: problemSubmission ? nativeAnswerContent(marker.content, { answer: problemSubmission.images?.submission, thinking: problemSubmission.images?.thinking })
 					: [{ type: "text", text: marker.customType === "practice-thinking" || marker.customType === "side-question" ? expandCitationsForModel(markerText) : markerText }, ...(marker.customType === "practice-thinking"
-						? (marker.details as { images?: ImageContent[] } | null)?.images ?? [] : [])],
+						? (marker.details as { images?: ImageContent[] } | null)?.images ?? []
+						// Fork (owner, 2026-12-04): a side question's images reach the tutor too.
+						: marker.customType === "side-question" ? sideQuestionImages(marker.details) : [])],
 				timestamp: marker.timestamp,
 			};
 			out.push(de && problemSubmission ? germanTextParts(markerMessage) : de && (marker.customType === "practice-thinking" || marker.customType === "side-question") ? germanCitationBlock(markerMessage) : markerMessage);

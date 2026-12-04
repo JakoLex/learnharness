@@ -5,6 +5,7 @@ import { ArrowRightIcon, CornerDownLeftIcon, SquareIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PathInput } from "@/components/path-input";
 import { AttachFilesButton } from "@/components/attach-files-button";
+import { AttachImageButton, ImageTray, type ImageAttachments } from "@/components/image-attachments";
 import { useOptionalInteractionLayers } from "./interaction-layers";
 import { isInteractionScopeEligible } from "./plugin-input-focus";
 
@@ -62,6 +63,7 @@ export function ChatSessionComposer({
 	onNext,
 	nextLabel,
 	pendingInput = false,
+	images,
 }: {
 	busy: boolean;
 	value: string;
@@ -79,10 +81,12 @@ export function ChatSessionComposer({
 	onNext?: () => void;
 	nextLabel?: string;
 	pendingInput?: boolean;
+	/** The composer's unsent learner images (fork, owner 2026-12-04). */
+	images?: ImageAttachments;
 }) {
 	const [draft, setDraft] = useState(value);
 	useLayoutEffect(() => { setDraft(value); }, [revision, value]);
-	const canSend = sendAllowed && (draft.trim().length > 0 || dictationActive || pendingInput);
+	const canSend = sendAllowed && (draft.trim().length > 0 || dictationActive || pendingInput || (images?.images.length ?? 0) > 0);
 	const applyDraft = useCallback((next: string) => {
 		setDraft(next);
 		onChange(next);
@@ -103,6 +107,7 @@ export function ChatSessionComposer({
 			nextProblem={nextProblem}
 			onNext={onNext}
 			nextLabel={nextLabel}
+			images={images}
 		/>
 	);
 }
@@ -123,6 +128,7 @@ export function Composer({
 	nextLabel = "Next problem",
 	defaultDropTarget = true,
 	fileInsertion = true,
+	images,
 }: {
 	busy: boolean;
 	value: string;
@@ -154,6 +160,9 @@ export function Composer({
 	/** Neutral plugin composers opt out without changing core defaults. */
 	defaultDropTarget?: boolean;
 	fileInsertion?: boolean;
+	/** Learner images (fork, owner 2026-12-04): present = paste, drop and the
+	 *  image button attach images; the tray shows them above the row. */
+	images?: ImageAttachments;
 }) {
 	const controller = useOptionalInteractionLayers();
 	const act = () => {
@@ -167,12 +176,14 @@ export function Composer({
 	return (
 		<form
 			data-testid="composer"
-			className="flex items-end gap-1.5 p-1.5"
+			className="flex flex-col p-1.5"
 			onSubmit={(e) => {
 				e.preventDefault();
 				act();
 			}}
 		>
+			{images && <ImageTray attachments={images} className="flex flex-wrap items-center gap-2 px-1 pb-1.5 pt-1" />}
+			<div className="flex items-end gap-1.5">
 			<PathInput
 				ref={editorRef}
 				value={value}
@@ -202,8 +213,10 @@ export function Composer({
 				}}
 				placeholder={placeholder}
 				autoFocus={autoFocus}
+				onImageFiles={images ? (files) => { void images.add(files); } : undefined}
 				className="field-sizing-content lh-input max-h-48 min-h-10 flex-1 resize-none bg-transparent px-2.5 py-2 outline-none placeholder:text-muted-foreground"
 			/>
+			{images && <AttachImageButton attachments={images} />}
 			<AttachFilesButton editorRef={editorRef} />
 			{/* The button follows the text (owner report 2026-10-03): while
 				 a turn runs WITH text typed it stays the SEND affordance
@@ -244,6 +257,7 @@ export function Composer({
 						{busy && !canSend ? <SquareIcon className="size-4" /> : <CornerDownLeftIcon className="size-5" />}
 					</button>
 				)}
+			</div>
 		</form>
 	);
 }

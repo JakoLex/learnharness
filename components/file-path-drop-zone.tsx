@@ -5,6 +5,7 @@ import { FileSymlinkIcon, XIcon } from "lucide-react";
 import { directoryReferencePath, quoteFilePath } from "@/src/core";
 import { appendToPrimaryInput } from "@/components/dictation";
 import { INSERT_FILE_PATHS_EVENT } from "@/components/path-input";
+import { INSERT_IMAGE_FILES_EVENT, isImageFile } from "@/components/image-files";
 
 export const BROWSER_NOTICE = "Local file paths can only be attached in the desktop app. You can paste a full path instead.";
 
@@ -22,6 +23,10 @@ export function FilePathDropZone({ children, className, onContentRoot }: {
 	}, [onContentRoot]);
 	const depth = useRef(0);
 	const [dragging, setDragging] = useState(false);
+	// Fork (owner, 2026-12-04): image files become learner images in the
+	// field they land on (else the focused or the primary field); other
+	// files keep the path behavior below.
+	const [imageDrag, setImageDrag] = useState(false);
 	const [notice, setNotice] = useState("");
 	const hasFiles = (event: React.DragEvent) => Array.from(event.dataTransfer.types).includes("Files");
 	const clearDrag = () => { depth.current = 0; setDragging(false); };
@@ -49,6 +54,7 @@ export function FilePathDropZone({ children, className, onContentRoot }: {
 				event.preventDefault();
 				depth.current++;
 				setDragging(true);
+				setImageDrag(Array.from(event.dataTransfer.items).every((item) => item.kind === "file" && item.type.startsWith("image/")));
 				setNotice("");
 			}}
 			onDragOver={(event) => {
@@ -67,6 +73,18 @@ export function FilePathDropZone({ children, className, onContentRoot }: {
 				event.preventDefault();
 				event.stopPropagation();
 				clearDrag();
+				const dropped = Array.from(event.dataTransfer.files);
+				const images = dropped.filter(isImageFile);
+				if (images.length) {
+					const zone = event.currentTarget;
+					const inZone = (element: Element | null | undefined) => element && zone.contains(element) ? element : null;
+					const target = inZone((event.target as Element | null)?.closest?.("[data-image-input]"))
+						?? inZone(document.activeElement?.closest("[data-image-input]"))
+						?? zone.querySelector("[data-image-input-default]") ?? zone.querySelector("[data-image-input]");
+					if (target) target.dispatchEvent(new CustomEvent(INSERT_IMAGE_FILES_EVENT, { detail: images }));
+					else setNotice("Open a chat to attach images.");
+					if (images.length === dropped.length) return;
+				}
 				const resolve = window.lh?.getPathForFile;
 				if (!resolve) { setNotice(BROWSER_NOTICE); return; }
 				// Inspect only the dropped item's type, never traverse its entries.
@@ -74,7 +92,8 @@ export function FilePathDropZone({ children, className, onContentRoot }: {
 				const entries = Array.from(event.dataTransfer.items).filter((item) => item.kind === "file");
 				const paths: string[] = [];
 				let skipped = 0;
-				for (const [index, file] of Array.from(event.dataTransfer.files).entries()) {
+				for (const [index, file] of dropped.entries()) {
+					if (isImageFile(file)) continue;
 					try {
 						let directory = false;
 						try { directory = entries[index]?.webkitGetAsEntry?.()?.isDirectory === true; }
@@ -104,7 +123,7 @@ export function FilePathDropZone({ children, className, onContentRoot }: {
 				<div data-testid="file-path-drop-indicator" className="pointer-events-none absolute inset-2 z-50 flex items-center justify-center rounded-xl border-2 border-dashed border-primary bg-background/85 p-6 text-center backdrop-blur-sm">
 					<div className="flex max-w-md flex-col items-center gap-3">
 						<FileSymlinkIcon className="size-8 text-primary" aria-hidden />
-						<span className="font-ui text-sm">{window.lh?.getPathForFile ? "Drop to attach file paths" : BROWSER_NOTICE}</span>
+						<span className="font-ui text-sm">{imageDrag ? "Drop to attach images" : window.lh?.getPathForFile ? "Drop to attach file paths" : BROWSER_NOTICE}</span>
 					</div>
 				</div>
 			)}

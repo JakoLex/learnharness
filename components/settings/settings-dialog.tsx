@@ -436,7 +436,8 @@ export function SettingsDialogBody({
 			data-testid="settings-dialog"
 			// Fork (owner, 2026-10-30): below 768px the dialog fills the screen
 			// minus a 0.5rem margin, and the nav becomes a tab row on top.
-			className="settings-dialog-pop flex h-[620px] max-h-[85vh] w-[920px] max-w-[90vw] flex-col overflow-hidden rounded-md border border-border bg-card shadow-xl max-md:h-[calc(100dvh-1rem)] max-md:max-h-none max-md:w-[calc(100vw-1rem)] max-md:max-w-none"
+			// Fork (owner, 2026-12-04): on a phone (<640px) it is the whole screen.
+			className="settings-dialog-pop flex h-[620px] max-h-[85vh] w-[920px] max-w-[90vw] flex-col overflow-hidden rounded-md border border-border bg-card shadow-xl max-md:h-[calc(100dvh-1rem)] max-md:max-h-none max-md:w-[calc(100vw-1rem)] max-md:max-w-none max-sm:h-dvh max-sm:w-screen max-sm:rounded-none max-sm:border-0 max-sm:shadow-none"
 			onClick={(e) => e.stopPropagation()}
 		>
 			{/* Header — the app's quiet CMU title language. */}

@@ -16,6 +16,7 @@
 
 import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
 import type { ChatInput, LhMessage, QuestionAnswerData } from "@/src/core";
+import type { ImageContent } from "@earendil-works/pi-ai";
 import { SessionModel, type SessionState } from "@/components/session-core";
 
 export interface UseChatSessionOptions {
@@ -111,7 +112,7 @@ export function useChatSession({ chatId, initialMessages, initialError, initiall
 		[model],
 	);
 	const deferQuestion = useCallback(
-		(toolCallId: string, answer: QuestionAnswerData, text: string) => model.deferQuestion(toolCallId, answer, text),
+		(toolCallId: string, answer: QuestionAnswerData, text: string, images?: readonly ImageContent[]) => model.deferQuestion(toolCallId, answer, text, images),
 		[model],
 	);
 	const dismissQuestion = useCallback(

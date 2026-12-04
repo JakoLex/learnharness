@@ -14,6 +14,10 @@ import type { SelectionAction } from "./selection-toolbar";
 import type { SideThreadAnchor, SideThreadOpenArgs, SideThreadState } from "./use-side-thread";
 import { useOptionalInteractionLayers } from "./interaction-layers";
 import { isInteractionScopeEligible } from "./plugin-input-focus";
+import type { ImageContent } from "@earendil-works/pi-ai";
+import { AttachImageButton, ImageTray, useImageAttachments } from "./image-attachments";
+import { imageFilesOf, INSERT_IMAGE_FILES_EVENT } from "./image-files";
+import { SubmittedImages } from "./submitted-images";
 
 /** Ask always opens the selected teaching segment's ONE conversation. Cite
  * is an independent action that inserts a chip into the main/thinking field. */
@@ -38,7 +42,8 @@ export interface SideThreadHandlers {
 	readDraft?: () => string;
 	draft?: string;
 	onDraftChange?: (text: string) => void;
-	onAsk: (question: string, retry?: boolean) => Promise<boolean>;
+	/** images: the learner's pictures with this question (fork, owner 2026-12-04). */
+	onAsk: (question: string, retry?: boolean, images?: readonly ImageContent[]) => Promise<boolean>;
 	onStop: () => void;
 	onExpand: () => void;
 	onFloat: () => void;
@@ -78,6 +83,10 @@ export function SideThreadBody({ state, chatId, draft, readDraft, dictation, onD
 	const draftRef = useRef(question);
 	const draftWriter = useRef(onDraftChange); draftWriter.current = onDraftChange;
 	const changeDraft = (text: string) => { draftRef.current = text; setQuestion(text); draftWriter.current?.(text); };
+	// Learner images (fork, owner 2026-12-04): paste, drop or the image
+	// button; they ride the next question and clear once it is accepted.
+	const sideImages = useImageAttachments();
+	const addSideImages = sideImages.add;
 	useEffect(() => {
 		if (state.failedQuestion && !draftRef.current.trim()) {
 			draftRef.current = state.failedQuestion; setQuestion(state.failedQuestion); draftWriter.current?.(state.failedQuestion);
@@ -87,6 +96,17 @@ export function SideThreadBody({ state, chatId, draft, readDraft, dictation, onD
 		if (draft !== undefined && draft !== draftRef.current) { draftRef.current = draft; setQuestion(draft); }
 	}, [draft]);
 	const inputRef = useRef<HTMLTextAreaElement>(null);
+	// Dropped image files reach this field through the content drop zone.
+	useEffect(() => {
+		const input = inputRef.current;
+		if (!input) return;
+		const onImages = (event: Event) => {
+			const files = (event as CustomEvent<File[]>).detail;
+			if (Array.isArray(files) && files.length) void addSideImages(files);
+		};
+		input.addEventListener(INSERT_IMAGE_FILES_EVENT, onImages);
+		return () => input.removeEventListener(INSERT_IMAGE_FILES_EVENT, onImages);
+	}, [addSideImages]);
 	const scrollRef = useRef<HTMLDivElement>(null);
 	useEffect(() => { if (isInteractionScopeEligible(inputRef.current, controller)) inputRef.current?.focus({ preventScroll: true }); }, [state.mode, controller]);
 	useEffect(() => {
@@ -100,8 +120,12 @@ export function SideThreadBody({ state, chatId, draft, readDraft, dictation, onD
 		// A dictation flush updates the saved draft synchronously, before
 		// React commits its new prop. Never submit the pre-flush local text.
 		const sent = readDraft?.() ?? draftRef.current;
-		if (!sent.trim()) return;
-		if (await onAsk(sent) && (readDraft?.() ?? draftRef.current) === sent) changeDraft("");
+		const images = sideImages.read();
+		if (!sent.trim() && !images.length) return;
+		if (await onAsk(sent, false, images)) {
+			if ((readDraft?.() ?? draftRef.current) === sent) changeDraft("");
+			sideImages.clear(images);
+		}
 	};
 	const last = state.messages.at(-1);
 	return (
@@ -131,6 +155,7 @@ export function SideThreadBody({ state, chatId, draft, readDraft, dictation, onD
 					<div key={message.id} data-testid={message.role === "user" ? "side-learner-message" : "side-helper-message"} className={message.role === "user" ? "ml-auto flex w-fit max-w-[70%] flex-col gap-1.5 rounded-xl bg-muted px-3 py-2 text-sm [overflow-wrap:anywhere]" : "flex flex-col gap-1.5 text-sm"}>
 						{message.quotes?.map((quote, index) => <Passage key={index} text={quote} citation={collectCitations(message.quoteCitations?.[index] ?? "")[0]?.citation} />)}
 						{message.role === "user" ? <p className="whitespace-pre-wrap font-medium">{message.text}</p> : <MessageResponse>{message.text}</MessageResponse>}
+						{message.role === "user" && <SubmittedImages images={message.images} />}
 						{message.stopped && <span className="font-ui text-xs text-muted-foreground">Stopped</span>}
 						{message.error && <span role="alert" className="text-xs text-destructive">{message.error}</span>}
 					</div>
@@ -149,16 +174,28 @@ export function SideThreadBody({ state, chatId, draft, readDraft, dictation, onD
 				</button>}
 				{state.pendingPassage && <Passage text={state.pendingPassage.text} chatId={chatId} sourceMessageId={state.pendingPassage.sourceMessageId} selector={state.pendingPassage.selector} />}
 				{dictation?.error && <p role="alert" className="font-ui text-xs text-destructive">{dictation.error}</p>}
+				<ImageTray attachments={sideImages} className="flex flex-wrap items-center gap-2 px-0.5" />
 				<div className="flex items-end gap-1.5">
 					<div data-testid="side-composer-surface" className="relative min-w-0 flex-1 rounded-[10px] border bg-card focus-within:border-primary/50">
-					<Textarea ref={inputRef} aria-label="Side question" data-testid="side-thread-input" className="min-h-9 resize-none border-0 bg-transparent pr-14 font-prose text-sm shadow-none focus-visible:ring-0 dark:bg-transparent" rows={1}
+					<Textarea ref={inputRef} aria-label="Side question" data-testid="side-thread-input" className="min-h-9 resize-none border-0 bg-transparent pr-20 font-prose text-sm shadow-none focus-visible:ring-0 dark:bg-transparent" rows={1}
+						data-image-input=""
 						value={question} maxLength={SIDE_QUESTION_MAX_CHARS} placeholder={sideThreadPlaceholder(state)} onChange={(event) => changeDraft(event.target.value)}
+						onPaste={(event) => {
+							// An image-only paste attaches the image; text pastes stay text.
+							if (event.clipboardData.getData("text/plain")) return;
+							const files = imageFilesOf(event.clipboardData);
+							if (!files.length) return;
+							event.preventDefault();
+							void addSideImages(files);
+						}}
 						onKeyDown={(event) => {
 							if (event.nativeEvent.isComposing || !isInteractionScopeEligible(inputRef.current, controller)) return;
 							if (event.key === "Enter" && (!event.shiftKey || event.metaKey || event.ctrlKey)) { event.preventDefault(); event.stopPropagation(); void submit(); }
 							else if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose(); }
 						}} />
-					{dictation && <div className="absolute right-1 bottom-1 flex h-7 items-center gap-1">
+					<div className="absolute right-1 bottom-1 flex h-7 items-center gap-1">
+					<AttachImageButton attachments={sideImages} size="sm" />
+					{dictation && <>
 						{dictation.phase === "recording" && <SideInputMeter levelRef={dictation.levelRef} />}
 						<button type="button" data-testid="side-dictation-toggle"
 						aria-label={dictation.active ? "Stop side dictation" : "Start side dictation"} aria-pressed={dictation.active}
@@ -166,10 +203,11 @@ export function SideThreadBody({ state, chatId, draft, readDraft, dictation, onD
 						disabled={dictation.blocked || dictation.phase === "stopping"} onClick={dictation.toggle}
 						className={`flex size-7 items-center justify-center rounded-md transition-colors disabled:opacity-40 ${dictation.active ? "bg-error/15 text-error" : "text-muted-foreground hover:bg-accent hover:text-foreground"}`}>
 						<Mic aria-hidden="true" className="size-3.5" />
-					</button></div>}
+					</button></>}
+					</div>
 					</div>
 					<button type="button" aria-label={state.answering ? "Stop side answer" : "Send side question"}
-						disabled={!state.answering && !question.trim() && !dictation?.active} onClick={state.answering ? onStop : () => void submit()}
+						disabled={!state.answering && !question.trim() && !sideImages.images.length && !dictation?.active} onClick={state.answering ? onStop : () => void submit()}
 						className={`flex size-9 shrink-0 items-center justify-center rounded-[10px] transition-colors ${state.answering ? "bg-secondary text-foreground hover:bg-accent" : "bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-40"}`}>
 						{state.answering ? <Square aria-hidden="true" className="size-4" /> : <CornerDownLeft aria-hidden="true" className="size-5" />}
 					</button>
@@ -276,7 +314,7 @@ export function SideThreadPopover({ state, chatId, composer, ...handlers }: { st
 	const style: React.CSSProperties = frame ? { left: frame.x, top: frame.y, width: frame.width, height: frame.height }
 		: placement ? { ...placement.style, maxHeight: placement.maxHeight } : { left: 0, top: 0, visibility: "hidden" };
 	return <div ref={boxRef} role="dialog" aria-label="Side question" data-testid="side-thread-popover"
-		style={{ position: "fixed", zIndex: 60, ...style }} className="lh-no-drag flex flex-col overflow-hidden rounded-xl border bg-background/50 p-3 text-sm shadow-xl backdrop-blur-[18px]">
+		style={{ position: "fixed", zIndex: 60, ...style }} className="lh-side-popover lh-no-drag flex flex-col overflow-hidden rounded-xl border bg-background/50 p-3 text-sm shadow-xl backdrop-blur-[18px]">
 		<SideThreadBody key={state.threadId} state={state} chatId={chatId} {...handlers} onDragStart={startDrag} />
 		{RESIZE_HANDLES.map(({ edge, className }) => <div key={edge} aria-hidden="true" data-side-resize={edge}
 			data-testid={edge === "s" ? "side-thread-resize" : `side-thread-resize-${edge}`} className={`absolute touch-none ${className}`}
@@ -284,5 +322,5 @@ export function SideThreadPopover({ state, chatId, composer, ...handlers }: { st
 	</div>;
 }
 export function SideThreadPanel({ children }: { children: ReactNode }) {
-	return <aside aria-label="Side question" data-testid="side-thread-panel" className="flex w-[22rem] shrink-0 flex-col border-l border-border bg-background p-3">{children}</aside>;
+	return <aside aria-label="Side question" data-testid="side-thread-panel" className="lh-side-panel flex w-[22rem] shrink-0 flex-col border-l border-border bg-background p-3">{children}</aside>;
 }

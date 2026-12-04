@@ -11,6 +11,7 @@ import UpdateBanner from "@/components/update-banner";
 import { PluginsProvider } from "@/components/plugins";
 import { defaultThemeBoot, readThemeBoot, withUserScope } from "@/src/server";
 import { RANDOM_UUID_POLYFILL } from "./random-uuid-polyfill";
+import { UI_ZOOM_BOOT } from "@/components/ui-zoom";
 
 // Chrome = JetBrains Mono, teaching prose = Source Sans 3, titles = CMU
 // Serif (the bundled lh-cmu @font-face in globals.css — no CDN).
@@ -41,6 +42,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 			<head>
 				{/* Fork: randomUUID for plain-http LAN access (see random-uuid-polyfill.ts). */}
 				<script dangerouslySetInnerHTML={{ __html: RANDOM_UUID_POLYFILL }} />
+				{/* Fork (owner, 2026-12-04): this device's UI scale, before the first paint. */}
+				<script dangerouslySetInnerHTML={{ __html: UI_ZOOM_BOOT }} />
 			</head>
 			<body className="min-h-dvh antialiased">
 			{/* The notification channel rides OUTSIDE everything: sidebar, dock,

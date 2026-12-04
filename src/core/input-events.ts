@@ -68,7 +68,7 @@ export type ChatInput =
 	/** Ask the tutor first (2026-10-28): park the pending teach-phase check
 	 *  (its deferral result) and send the learner's message — both append
 	 *  in ONE turn, result first, so the call/result adjacency holds. */
-	| { type: "defer"; toolCallId: string; answer: QuestionAnswerData; text: string }
+	| { type: "defer"; toolCallId: string; answer: QuestionAnswerData; text: string; images?: ImageContent[] }
 	| { type: "continue" }
 	/** The failed-turn retry (issue #110): the banner's Retry button. */
 	| { type: "retry" }
@@ -285,10 +285,13 @@ export function parseChatInput(input: unknown): ChatInput {
 			if (answer.images !== undefined) {
 				throw new ChatInputError("Image-bearing submissions require an exact occurrence");
 			}
-			if (typeof i.text !== "string" || i.text.trim().length === 0) {
-				throw new ChatInputError("defer input requires non-empty text");
+			// Fork (owner, 2026-12-04): the learner's message may carry images
+			// (the reading field's pictures) — the message's, not the answer's.
+			const images = parseImages(i.images);
+			if (typeof i.text !== "string" || (i.text.trim().length === 0 && !images)) {
+				throw new ChatInputError("defer input requires non-empty text or images");
 			}
-			return { type: "defer", toolCallId: i.toolCallId, answer, text: i.text };
+			return { type: "defer", toolCallId: i.toolCallId, answer, text: i.text, ...(images ? { images } : {}) };
 		}
 		case "continue":
 			return { type: "continue" };
@@ -364,7 +367,7 @@ export function inputAppends(
 			if (danglingQuestionOf([...record.messages, result]) !== null) {
 				throw new ChatInputError("defer input leaves another question dangling");
 			}
-			return [result, newUserMessage(input.text)];
+			return [result, newUserMessage(input.text, input.images)];
 		}
 		case "continue":
 			return dismissalConclusion(record);

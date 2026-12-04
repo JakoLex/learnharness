@@ -733,6 +733,7 @@ export interface SideChatMessage {
     role: "user" | "assistant";
     text: string;
     quotes?: string[];
+    images?: ImageContent[];
     quoteCitations?: string[];
     at: string;
     model?: string;
@@ -749,6 +750,7 @@ export interface SideChatMessage {
 - [role](#sidechatmessage-role)
 - [text](#sidechatmessage-text)
 - [quotes](#sidechatmessage-quotes)
+- [images](#sidechatmessage-images)
 - [quoteCitations](#sidechatmessage-quotecitations)
 - [at](#sidechatmessage-at)
 - [model](#sidechatmessage-model)
@@ -783,6 +785,15 @@ user only: the passages the learner attached to this question.
 
 ```ts
 quotes?: string[];
+```
+
+### SideChatMessage images
+
+user only: the learner's images with this question (processed native
+blocks). The helper sees them, and so does the tutor with the update.
+
+```ts
+images?: ImageContent[];
 ```
 
 ### SideChatMessage quoteCitations
