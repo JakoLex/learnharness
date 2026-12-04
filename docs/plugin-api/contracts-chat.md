@@ -189,11 +189,12 @@ export interface ChatRecord {
     extractions?: ExtractionRunUsage[];
     settings?: ChatSettings;
     sideChats?: SideChatThread[];
+    learnerProfile?: LearnerProfileSnapshot;
     version?: number;
 }
 ```
 
-**Related types:** [ChatKind](contracts-chat.md#chatkind), [ChatSettings](contracts-chat.md#chatsettings), [ExtractionRunUsage](contracts-chat.md#extractionrunusage), [ImageSnapshot](contracts-chat.md#imagesnapshot), [LhMessage](native-messages.md#lhmessage), [PlanTree](contracts-plan.md#plantree), [SideChatThread](contracts-chat.md#sidechatthread), [TurnUsage](contracts-chat.md#turnusage).
+**Related types:** [ChatKind](contracts-chat.md#chatkind), [ChatSettings](contracts-chat.md#chatsettings), [ExtractionRunUsage](contracts-chat.md#extractionrunusage), [ImageSnapshot](contracts-chat.md#imagesnapshot), [LearnerProfileSnapshot](learner-profile.md#learnerprofilesnapshot), [LhMessage](native-messages.md#lhmessage), [PlanTree](contracts-plan.md#plantree), [SideChatThread](contracts-chat.md#sidechatthread), [TurnUsage](contracts-chat.md#turnusage).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
@@ -209,6 +210,7 @@ export interface ChatRecord {
 - [extractions](#chatrecord-extractions)
 - [settings](#chatrecord-settings)
 - [sideChats](#chatrecord-sidechats)
+- [learnerProfile](#chatrecord-learnerprofile)
 - [version](#chatrecord-version)
 
 ### ChatRecord id
@@ -301,6 +303,16 @@ all threads; already-recorded teacher history is never rewritten.
 
 ```ts
 sideChats?: SideChatThread[];
+```
+
+### ChatRecord learnerProfile
+
+The learner profile as this session's system prompt carries it: taken
+on the first turn with the profile switched on, dropped by compaction
+so the next turn takes a fresh one. Absent = not taken yet.
+
+```ts
+learnerProfile?: LearnerProfileSnapshot;
 ```
 
 ### ChatRecord version

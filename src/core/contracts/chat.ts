@@ -11,6 +11,7 @@ import type { ContextComposition } from "../context-composition.ts";
 import type { Phase3 } from "../phases.ts";
 import type { PlanNodeStatus, PlanTree } from "./plan.ts";
 import type { EmissionStats } from "./graph.ts";
+import type { LearnerProfileSnapshot } from "../learner-profile.ts";
 
 // ─── Chat records (the session store's on-disk format) ───────────────────────
 
@@ -48,6 +49,10 @@ export interface ChatRecord {
 	 * shares one thread. Every main request appends new raw exchanges across
 	 * all threads; already-recorded teacher history is never rewritten. */
 	sideChats?: SideChatThread[];
+	/** The learner profile as this session's system prompt carries it: taken
+	 *  on the first turn with the profile switched on, dropped by compaction
+	 *  so the next turn takes a fresh one. Absent = not taken yet. */
+	learnerProfile?: LearnerProfileSnapshot;
 	/** Schema version. Absence denotes version 1; writes stamp the current
 	 * supported version. Reads refuse records stamped newer than this build
 	 * so a downgraded app cannot rewrite an unsupported record. */

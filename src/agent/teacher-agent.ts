@@ -29,6 +29,8 @@ import { toLlmMessages, nativeInputCause, PRACTICE_PROBLEM_TOOL } from "../core/
 import { appendLanguageLine, type TutorLanguage } from "../core/tutor-language.ts";
 import { germanText } from "../core/german.ts";
 import { localizeTools } from "./localize-tools.ts";
+import { learnerProfileTool, LEARNER_PROFILE_TOOL, type LearnerProfilePort } from "./tools/learner-profile.ts";
+import { learnerProfileBlock, type LearnerProfileEntry } from "../core/learner-profile.ts";
 import { contextComposition, type ContextComposition } from "../core/context-composition.ts";
 import type { ChatGPTRequestCycle } from "./chatgpt-request-cycle.ts";
 import { usageWasAdmitted } from "./subscription-request-cycle.ts";
@@ -73,6 +75,8 @@ export const CONVERSATION_TOOL_NAMES = Object.freeze([
 	"search_books", "read_book_page",
 	// Fork (owner, 2026-11-27): the teacher's node start (tools/plan.ts).
 	"begin_node",
+	// Fork (owner, 2026-12-04): the learner profile (tools/learner-profile.ts).
+	LEARNER_PROFILE_TOOL,
 ] as const);
 
 // P2 (2026-09-19): segment discovery + override resolution live in ONE
@@ -177,6 +181,11 @@ export interface AgentBuildOptions {
 	 *  (src/agent/prompts-de), German tool descriptions and German harness
 	 *  texts on the wire (core/german.ts); anything else = English as before. */
 	language?: TutorLanguage;
+	/** The learner profile (fork, owner 2026-12-04 — core/learner-profile.ts):
+	 *  present = the profile block (rules + the session's snapshot) closes
+	 *  the system prompt and the learner_profile tool joins the registry.
+	 *  The handler passes it only while the account's profile is switched on. */
+	learnerProfile?: { snapshot: readonly LearnerProfileEntry[]; port: LearnerProfilePort };
 	/** Native conversation identity: the existing persisted chat id, reused
 	 * across reconstructed prober, teacher, and practice Agents.
 	 * Debug: when set AND LH_PROVIDER_EVENTS=1, raw provider stream events
@@ -247,7 +256,10 @@ function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: Agent
 	// Fork (owner, 2026-11-24): the citation rule rides along exactly when
 	// the bookshelf tools are in the registry.
 	const shelfPrompt = tools.some((tool) => tool.name === "search_books") ? `${composedPrompt}\n\n---\n\n${de ? germanText(BOOK_CITATION_RULE) : BOOK_CITATION_RULE}` : composedPrompt;
-	const builtinPrompt = narrationGuard ? `${shelfPrompt}\n\n---\n\n${de ? germanText(SEND_TO_USER_DELIVERY_RULE) : SEND_TO_USER_DELIVERY_RULE}` : shelfPrompt;
+	const guardPrompt = narrationGuard ? `${shelfPrompt}\n\n---\n\n${de ? germanText(SEND_TO_USER_DELIVERY_RULE) : SEND_TO_USER_DELIVERY_RULE}` : shelfPrompt;
+	// Fork (owner, 2026-12-04): the learner profile closes the builtin prompt —
+	// a snapshot, so the prompt stays byte-identical for the whole session.
+	const builtinPrompt = opts.learnerProfile ? `${guardPrompt}\n\n---\n\n${learnerProfileBlock(opts.learnerProfile.snapshot, opts.language)}` : guardPrompt;
 	// Bind native read and preserve the kind/model-aware Claude output gate
 	// before resolving additive plugins. Explicit registries remain caller-owned.
 	const builtinTools = localizeTools([
@@ -257,6 +269,7 @@ function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: Agent
 		...(sendToUserApplies(kind, engine.model, opts.tools !== undefined)
 			? [withArgumentHeal(sendToUserTool)]
 			: []),
+		...(opts.learnerProfile ? [withArgumentHeal(learnerProfileTool(opts.learnerProfile.port, opts.language))] : []),
 	], opts.language);
 	const contributions = opts.tools === undefined && opts.chatId && opts.pluginContributions
 		? opts.pluginContributions({ chatId: opts.chatId, agent: kind }, [...CONVERSATION_TOOL_NAMES, ...builtinTools.map(tool => tool.name)])

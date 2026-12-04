@@ -30,6 +30,7 @@ The SDK is **type-only**. Call the contexts supplied by LearnHarness, not runtim
 - [contracts-models](contracts-models.md)
 - [contracts-plan](contracts-plan.md)
 - [events](events.md)
+- [learner-profile](learner-profile.md)
 - [native-messages](native-messages.md)
 - [phases](phases.md)
 - [plugin-agents](plugin-agents.md)
@@ -226,6 +227,10 @@ These are reachable through public data, event, inheritance or helper-type relat
 - [ServerEvent](events.md#serverevent) — `events`
 - [ServerEvents](events.md#serverevents) — `events`
 - [ServerEventType](events.md#servereventtype) — `events`
+- [LEARNER_PROFILE_KINDS](learner-profile.md#learner_profile_kinds) — `learner-profile`
+- [LearnerProfileEntry](learner-profile.md#learnerprofileentry) — `learner-profile`
+- [LearnerProfileKind](learner-profile.md#learnerprofilekind) — `learner-profile`
+- [LearnerProfileSnapshot](learner-profile.md#learnerprofilesnapshot) — `learner-profile`
 - [LhMarkerMessage](native-messages.md#lhmarkermessage) — `native-messages`
 - [LhMessage](native-messages.md#lhmessage) — `native-messages`
 - [Phase3](phases.md#phase3) — `phases`
@@ -262,4 +267,4 @@ These are reachable through public data, event, inheritance or helper-type relat
 
 Standard JavaScript/DOM types (`Promise`, `AbortSignal`, `File`, `HTMLElement`, and utility types) use their standard contracts. Pi model/messages/tools and TypeBox schemas use the exact peer versions declared by the bundled SDK's `package.json`. Supply those peers when typechecking; they are development types, not permission to import private LearnHarness runtime modules.
 
-Coverage: **140 public types**, **62 supporting declarations**, **910 declared member signatures/variants**. Generation contains no build timestamps or absolute source paths.
+Coverage: **140 public types**, **66 supporting declarations**, **919 declared member signatures/variants**. Generation contains no build timestamps or absolute source paths.

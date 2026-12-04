@@ -25,6 +25,8 @@ export * from "./source-inclusion.ts";
 export * from "./session-folders.ts";
 export * from "./source-label.ts";
 export * from "./render-settings.ts";
+// Fork (owner, 2026-12-04): the learner profile — pure, browser-safe.
+export * from "./learner-profile.ts";
 
 export * from "./question-core.ts";
 // The event bus (push architecture, 2026-10-02): vocabulary + emit/subscribe

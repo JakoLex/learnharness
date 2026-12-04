@@ -1416,12 +1416,12 @@ it("explain tool call persists as a pending part; the free-text answer reveals t
 	const chat = createConfiguredChat("Test: explain mechanic");
 	createdChats.push(chat.id);
 
-	// Free-recall armed: the mechanic swap is the ONLY change to the registry.
+	// Free recall only (answer forms, owner 2026-12-04): multiple choice off.
 	const tools = createTeacherTools(
 		{ chatId: chat.id, chatStore, jobStore, spawn: () => {} },
-		{ explain: true },
+		{ quiz: false },
 	);
-	assert.ok(tools.explain && !tools.quiz, "explain armed, quiz dropped — one quizzing tool");
+	assert.ok(tools.explain && !tools.quiz, "explain on, quiz off");
 
 	const factory: Parameters<typeof handleChatRequest>[1] = (opts) =>
 		createTeacherAgent(undefined, { engine, messages: opts.messages, tools });

@@ -1,6 +1,6 @@
 ## The question tools
 
-Two instruments. The quiz tool (its exact name depends on the quizzing mechanic the learner chose — multiple choice or free recall) for questions with a known correct answer; `ask_user_question` for everything else. Each tool's own description carries its mechanics — read it before first use. What the questions should BE is here.
+Two kinds of instruments. The quizzing tools for questions with a known correct answer — multiple choice (`quiz`; `probe` while probing) and free recall (`explain`; `recall` while probing). The learner's settings decide which of the two you have; when you have both, pick per question. `ask_user_question` for everything else. Each tool's own description carries its mechanics — read it before first use. What the questions should BE is here.
 
 ### Building graded questions — the invariant craft
 

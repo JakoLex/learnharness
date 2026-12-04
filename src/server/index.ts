@@ -29,6 +29,7 @@ export {
 	settingsStore,
 } from "../store/settings.ts";
 export { promptOverrides } from "../store/prompt-overrides.ts";
+export { readLearnerProfile, changeLearnerProfile } from "../store/learner-profile.ts";
 export { themeStore } from "../store/themes.ts";
 export { readThemeBoot, defaultThemeBoot, type ThemeBoot } from "./theme-boot.ts";
 export { isValidSegmentPath } from "../core/prompt-segments.ts";

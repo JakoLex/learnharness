@@ -268,6 +268,13 @@ async function compact(deps: CompactionDeps, chatId: string): Promise<void> {
 		if (!current) throw new Error(`Chat not found: ${chatId}`);
 		const end = messages.length;
 		deps.chatStore.saveMessages(chatId, [...current.messages.slice(0, end), marker, ...current.messages.slice(end)]);
+		// Fork (owner, 2026-12-04): the history was rewritten, so the cache is
+		// cold anyway — drop the learner-profile snapshot and let the next turn
+		// take a fresh one (core/learner-profile.ts).
+		if (current.learnerProfile) {
+			try { deps.chatStore.saveLearnerProfileSnapshot(chatId, null); }
+			catch (err) { console.error(`[chat ${chatId}] learner-profile snapshot not dropped:`, err); }
+		}
 		// The money channel: the summary is a real model call on the
 		// session's own engine — its usage keys to the marker (provenance:
 		// the transcript shows the compaction divider at the marker).

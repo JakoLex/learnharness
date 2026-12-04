@@ -84,6 +84,7 @@ import { prettyModel } from "@/components/usage-format";
 import { cn } from "@/lib/utils";
 import { SettingsGroup, SettingsRow, SettingsMenuTrigger, SettingsSegmentedControl, Toggle, CommitInput } from "./controls.tsx";
 import { ModelMenuList, ThinkingMenuList } from "./model-menu";
+import { LearnerProfileGroup } from "./learner-profile-group";
 import { ChatGPTBackgroundAccess } from "./chatgpt-connection";
 import { NativeSubscriptionBackgroundAccess } from "./subscription-connections";
 
@@ -203,13 +204,16 @@ export function composeWorkerRequestConcurrency(
 	return { ok: true, settings: next };
 }
 
-/** The quizzing mechanics (owner 2026-09-27): a segmented control, not a
- *  toggle — exactly one mechanic is ever active. `explain: true` arms
- *  free-recall (explain in, quiz out); anything else is multiple choice.
- *  `quiz` itself is never written (mechanics-managed — see quizMechanics
- *  in agent/tools.ts). Pure — exported for tests. */
-export function composeQuizMechanics(agent: AgentSettings | undefined, mechanics: "choice" | "free"): AgentSettings {
-	return { ...agent, tools: { ...agent?.tools, explain: mechanics === "free" } };
+/** The answer forms (fork, owner 2026-12-04 — "Man soll dort auswählen
+ *  können welche Art von Formen man haben möchte"): one switch per form —
+ *  `quiz` (multiple choice) and `explain` (free recall), absent = on; the
+ *  tutors carry every form that is on (answerForms in agent/tools.ts).
+ *  Switching off the last form that is on is refused (returns the input):
+ *  a tutor without a quizzing tool cannot assess. Pure — exported for tests. */
+export function composeAnswerForm(agent: AgentSettings | undefined, form: "quiz" | "explain", on: boolean): AgentSettings {
+	const other = form === "quiz" ? "explain" : "quiz";
+	if (!on && agent?.tools?.[other] === false) return agent ?? {};
+	return { ...agent, tools: { ...agent?.tools, [form]: on } };
 }
 
 /** Compose the tutor language (fork, owner): "auto" drops the key —
@@ -966,24 +970,24 @@ export function AgentSection({
 						</SettingsRow>
 					);
 				})()}
-				{/* The quizzing mechanic (owner 2026-09-27): segmented — exactly one
-				    of Multiple choice / Free recall is active; the choice swaps which
-				    quizzing tool BOTH agents carry (prober checks + teach checks).
-				    Persisted as agent.tools.explain; absent = Multiple choice. */}
-				{(() => {
-					const free = agent?.tools?.explain === true;
+				{/* The answer forms (fork, owner 2026-12-04): one switch per form;
+				    both tutors (prober + teacher) carry every form that is on and
+				    pick per question. Persisted as agent.tools.quiz / .explain;
+				    absent = on. The last form that is on cannot be switched off. */}
+				{([
+					{ form: "quiz", label: "Answers: multiple choice", hint: "You pick from options" },
+					{ form: "explain", label: "Answers: free recall", hint: "You answer in your own words" },
+				] as const).map(({ form, label, hint }) => {
+					const on = agent?.tools?.[form] !== false;
+					const otherOn = agent?.tools?.[form === "quiz" ? "explain" : "quiz"] !== false;
 					return (
-						<SettingsRow
-							label="Quizzing"
-							hint="How both tutors check your understanding"
-							testid="quiz-mechanics-row"
-						>
-							<SettingsSegmentedControl label="Quizzing mechanics" testidPrefix="quiz-mechanics"
-								options={[{ value: "choice", label: "Multiple choice" }, { value: "free", label: "Free recall" }]}
-								value={free ? "free" : "choice"} onChange={(next) => onSectionChange(composeQuizMechanics(agent, next))} />
+						<SettingsRow key={form} label={label} hint={hint} testid={`answer-form-${form}-row`}>
+							<Toggle checked={on} disabled={on && !otherOn} label={label}
+								title={on && !otherOn ? "At least one answer form stays on" : undefined}
+								onChange={(next) => onSectionChange(composeAnswerForm(agent, form, next))} />
 						</SettingsRow>
 					);
-				})()}
+				})}
 				{/* The tutor language (fork, owner): pinned German/English or
 				    Automatic (recognized from your own messages). Persisted as
 				    agent.tutorLanguage; absent = Automatic. */}
@@ -1098,6 +1102,8 @@ export function AgentSection({
 					);
 				})()}
 			</SettingsGroup>
+
+			<LearnerProfileGroup agent={agent} onSectionChange={onSectionChange} />
 
 			<SettingsGroup label="Context" testid="group-context">
 				<SettingsRow

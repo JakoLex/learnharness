@@ -30,6 +30,8 @@ import { DEMO_ACK, PDF_ACK, RESEARCH_ACK, VISUAL_ACK } from "../src/agent/tools/
 import { NARRATION_BLOCK_REASON, SEND_TO_USER_DELIVERY_RULE } from "../src/agent/narration-guard.ts";
 import { problemResult, questionResult } from "../src/agent/tool-execute.ts";
 import { localizeTools } from "../src/agent/localize-tools.ts";
+import { learnerProfileTool } from "../src/agent/tools/learner-profile.ts";
+import { emptyLearnerProfile } from "../src/core/learner-profile.ts";
 import {
 	COMPACTED_HISTORY_HEADER, CONCLUDE_ACK_TEXT, HANDOFF_TEXT, NEXT_PROBLEM_TEXT, TEACH_CONTINUE_TEXT,
 } from "../src/core/contracts/chat.ts";
@@ -97,7 +99,8 @@ function registries(): AgentTool<any>[] {
 	};
 	const sources = { readSourceText: () => "" };
 	const bare: any = { ...base, bookFigure: undefined, books: undefined, searchAvailable: () => false, graphStore: sources, graph: { ...base.graph, graphStore: sources } };
-	const out: AgentTool<any>[] = [askUserQuestionTool, sendToUserTool];
+	// Fork (owner, 2026-12-04): the learner-profile tool joins every chat agent when the profile is on.
+	const out: AgentTool<any>[] = [askUserQuestionTool, sendToUserTool, learnerProfileTool({ read: () => emptyLearnerProfile(), change: () => ({ ok: false, error: "x" }) })];
 	for (const ctx of [base, bare]) {
 		for (const enabled of [undefined, { explain: true }] as any[]) {
 			out.push(...Object.values(createProberTools(ctx, enabled)), ...Object.values(createTeacherTools(ctx, enabled)));

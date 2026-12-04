@@ -87,10 +87,13 @@ describe("parseAgentSettingsBody: tool keys validate at write time", () => {
 		assert.deepEqual(r.ok && r.settings.tools, { explain: true });
 	});
 
-	it("unknown keys are rejected with the supported list (the quiz wedge never persists)", () => {
-		const r = parse({ quiz: false });
+	it("unknown keys are rejected with the supported list; quiz/explain are the answer-form switches", () => {
+		// Answer forms (fork, owner 2026-12-04): quiz is writable now — the
+		// tool factories still never drop the last quizzing tool (answerForms).
+		assert.equal(parse({ quiz: false }).ok, true);
+		const r = parse({ probe_done: false });
 		assert.equal(r.ok, false);
-		assert.match(!r.ok && r.error, /unknown tool "quiz" \(supported: research, demo, visual, pdf, books, explain\)/);
+		assert.match(!r.ok && r.error, /unknown tool "probe_done" \(supported: research, demo, visual, pdf, books, quiz, explain\)/);
 		const typo = parse({ reasearch: false });
 		assert.equal(typo.ok, false);
 		assert.match(!typo.ok && typo.error, /unknown tool "reasearch"/);

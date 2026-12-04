@@ -401,6 +401,10 @@ export interface AgentSettings {
 	 *  "en" pins it; absent = automatic (recognized from the learner's own
 	 *  messages). Rides as a line on every model call — core/tutor-language.ts. */
 	tutorLanguage?: TutorLanguage;
+	/** The learner profile (fork, owner 2026-12-04 — core/learner-profile.ts):
+	 *  absent/undefined enabled = ON. Off = no profile block in the prompt and
+	 *  no learner_profile tool; the entries stay on disk. */
+	learnerProfile?: { enabled?: boolean };
 }
 
 /** Markdown-rendering knobs — the bare-bones set (owner decision). */
@@ -823,6 +827,13 @@ function sanitizeAgent(raw: Record<string, unknown>): AgentSettings {
 	}
 	// Tutor language (fork): lenient read — an unknown value drops, automatic resumes.
 	if (isTutorLanguage(raw.tutorLanguage)) out.tutorLanguage = raw.tutorLanguage;
+	// Learner profile (fork): lenient read like graphTools — a bad shape drops
+	// the key and the default ON resumes.
+	if (raw.learnerProfile !== null && typeof raw.learnerProfile === "object" && !Array.isArray(raw.learnerProfile)) {
+		const enabled = (raw.learnerProfile as Record<string, unknown>).enabled;
+		if (enabled === undefined) out.learnerProfile = {};
+		else if (typeof enabled === "boolean") out.learnerProfile = { enabled };
+	}
 	return out;
 }
 

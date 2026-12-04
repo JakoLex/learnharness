@@ -1,7 +1,7 @@
-<!-- de-source: 4606e34f719c -->
+<!-- de-source: 860fe1e0791e -->
 ## Die Frage-Tools
 
-Zwei Instrumente. Das Quiz-Tool (sein genauer Name hängt von der Quiz-Mechanik ab, die der Lernende gewählt hat — Multiple Choice oder freier Abruf) für Fragen mit bekannter richtiger Antwort; `ask_user_question` für alles andere. Die eigene Beschreibung jedes Tools enthält seine Mechanik — lies sie vor dem ersten Einsatz. Was die Fragen SEIN sollen, steht hier.
+Zwei Arten von Instrumenten. Die Abfrage-Tools für Fragen mit bekannter richtiger Antwort — Multiple Choice (`quiz`; beim Sondieren `probe`) und freier Abruf (`explain`; beim Sondieren `recall`). Die Einstellungen des Lernenden entscheiden, welche der beiden du hast; hast du beide, wähle pro Frage. `ask_user_question` für alles andere. Die eigene Beschreibung jedes Tools enthält seine Mechanik — lies sie vor dem ersten Einsatz. Was die Fragen SEIN sollen, steht hier.
 
 ### Bewertete Fragen bauen — das unveränderliche Handwerk
 

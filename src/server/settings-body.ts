@@ -235,6 +235,16 @@ export function parseAgentSettingsBody(body: unknown): SettingsBodyResult<AgentS
 		}
 		settings.tutorLanguage = raw.tutorLanguage;
 	}
+	// Learner profile (fork, owner 2026-12-04): the graphTools shape — object,
+	// `enabled` boolean when present. Absent = ON.
+	if (raw.learnerProfile !== undefined) {
+		const learnerProfile = asRecord(raw.learnerProfile);
+		if (!learnerProfile) return { ok: false, error: "learnerProfile must be an object" };
+		if (learnerProfile.enabled !== undefined && typeof learnerProfile.enabled !== "boolean") {
+			return { ok: false, error: "learnerProfile.enabled must be a boolean" };
+		}
+		settings.learnerProfile = learnerProfile.enabled === undefined ? {} : { enabled: learnerProfile.enabled };
+	}
 	return { ok: true, settings };
 }
 

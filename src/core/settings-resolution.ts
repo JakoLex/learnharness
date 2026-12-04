@@ -99,6 +99,9 @@ export interface EffectiveSettings {
 		graphTools: { enabled?: boolean };
 		/** Tutor language as stored (fork): absent = automatic. */
 		tutorLanguage?: TutorLanguage;
+		/** Learner profile switch as stored (fork, owner 2026-12-04):
+		 *  absent/undefined enabled = ON; consumers use learnerProfileEnabled. */
+		learnerProfile: { enabled?: boolean };
 	};
 	/** The resolved strong/cheap/vision slots: each tier's concrete model or
 	 *  NULL when the tier holds no model (no factory floor — BYOK all the
@@ -261,6 +264,7 @@ export function resolveSettings(record: UserSettings | null): EffectiveSettings 
 			search: agent.search ?? {},
 			graphTools: agent.graphTools ?? {},
 			...(agent.tutorLanguage ? { tutorLanguage: agent.tutorLanguage } : {}),
+			learnerProfile: agent.learnerProfile ?? {},
 		},
 		models: {
 			strong: resolveSlot(modelsSection.strong),
@@ -337,6 +341,11 @@ export function renderingEnabled(graph: { rendering: boolean }): boolean {
  * effective gate composes the graph master switch AND the toggle.
  * Teacher's tool factories consume this at registration time.
  */
+/** The learner profile (fork, owner 2026-12-04): ON unless switched off. */
+export function learnerProfileEnabled(effective: { agent: { learnerProfile: { enabled?: boolean } } }): boolean {
+	return effective.agent.learnerProfile.enabled ?? true;
+}
+
 export function graphToolsEnabled(effective: {
 	graph: { enabled: boolean };
 	agent: { graphTools: { enabled?: boolean } };

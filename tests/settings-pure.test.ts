@@ -16,7 +16,7 @@ import {
 	composeSlotModel,
 	composeTool,
 	composeWorkerRequestConcurrency,
-	composeQuizMechanics,
+	composeAnswerForm,
 	sectionedSegments,
 } from "../components/settings/agent-section.tsx";
 import { nextOverrides } from "../components/settings/keyboard-section.tsx";
@@ -447,18 +447,23 @@ describe("sectionedSegments — actual per-agent prompt membership", () => {
 
 });
 
-// ─── the quizzing-mechanics segmented control (owner 2026-09-27) ───────────
+// ─── the answer-form switches (fork, owner 2026-12-04) ─────────────────────
 
-describe("composeQuizMechanics (the segmented control's write)", () => {
-	it("free recall writes explain:true; multiple choice writes explain:false — nothing else moves", () => {
+describe("composeAnswerForm (one switch per answer form)", () => {
+	it("writes tools.quiz / tools.explain — nothing else moves", () => {
 		const before: AgentSettings = { tools: { research: false }, prompts: { teacher: true } } as AgentSettings;
-		const free = composeQuizMechanics(before, "free");
-		assert.equal(free.tools?.explain, true);
-		const choice = composeQuizMechanics(before, "choice");
-		assert.equal(choice.tools?.explain, false);
-		for (const after of [free, choice]) {
+		const noChoice = composeAnswerForm(before, "quiz", false);
+		assert.equal(noChoice.tools?.quiz, false);
+		const noFree = composeAnswerForm(before, "explain", false);
+		assert.equal(noFree.tools?.explain, false);
+		for (const after of [noChoice, noFree]) {
 			assert.equal(after.tools?.research, false, "the research toggle carries verbatim");
 			assert.deepEqual(after.prompts, before.prompts, "the prompts map carries verbatim");
 		}
+	});
+	it("refuses to switch off the last form that is on", () => {
+		const onlyFree: AgentSettings = { tools: { quiz: false } } as AgentSettings;
+		assert.deepEqual(composeAnswerForm(onlyFree, "explain", false), onlyFree);
+		assert.equal(composeAnswerForm(onlyFree, "quiz", true).tools?.quiz, true);
 	});
 });

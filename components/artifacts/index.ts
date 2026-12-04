@@ -6,6 +6,7 @@ import { VisualCard } from "@/components/artifacts/visual-card";
 import { ImageCard } from "@/components/artifacts/image-card";
 import { ProbeDoneCard } from "@/components/artifacts/probe-done-card";
 import { NodeStartLine } from "@/components/artifacts/node-start-line";
+import { LearnerProfileLine } from "@/components/artifacts/learner-profile-line";
 import { ToolCallCard } from "@/components/artifacts/tool-call-card";
 import { ProblemCard, ConcludeCard } from "@/components/practice-cards";
 
@@ -65,4 +66,7 @@ export const artifactRenderers: Record<string, ComponentType<ArtifactPartProps>>
 	// Fork (owner, 2026-11-27): the teacher starting a plan node — one thin
 	// line "→ <node title>" where the node's teaching begins.
 	begin_node: NodeStartLine,
+	// Fork (owner, 2026-12-04): a tutor noting/changing/dropping a learner-
+	// profile entry — one thin line "Gemerkt: …" where it happened.
+	learner_profile: LearnerProfileLine,
 };

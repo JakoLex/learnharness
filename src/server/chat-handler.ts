@@ -46,6 +46,7 @@ import { CLAUDE_CODE_PROVIDER } from "../core/contracts/claude-code.ts";
 import {
 	extractionEnabled,
 	graphToolsEnabled,
+	learnerProfileEnabled,
 	resolveConversationSpec,
 	resolveRoleSpec,
 } from "../core/settings-resolution.ts";
@@ -83,6 +84,8 @@ import { stallRetryDue } from "../agent/chat-step-guard.ts";
 import type {CallUsage} from "../core/contracts.ts";
 import type { ContextComposition } from "../core/context-composition.ts";
 import { languageLine, resolveTutorLanguage } from "../core/tutor-language.ts";
+import { sessionLearnerProfileSnapshot } from "../core/learner-profile.ts";
+import { learnerProfileStore } from "../store/learner-profile.ts";
 
 /**
  * One chat turn over the server-owned native record. Framework-free (plain
@@ -721,6 +724,12 @@ export async function handleChatInput(
 		restoreAutomatic: (automaticIds, retainedIds) => restoreUncommittedAutomatic(chatId, constructed, automaticIds, retainedIds),
 	});
 	let pendingSideBudgetError: Error | undefined;
+	// Fork (owner, 2026-12-04): the learner profile — the session's frozen
+	// snapshot for the system prompt (read after the compaction gate, which
+	// drops it) and the live store for the learner_profile tool.
+	const learnerProfile = learnerProfileEnabled(effective)
+		? { snapshot: sessionLearnerProfileSnapshot(stores.chatStore, chatId, learnerProfileStore.read).entries, port: learnerProfileStore }
+		: undefined;
 	const agentOpts: AgentBuildOptions = {
 		pluginContributions,
 		engine,
@@ -783,6 +792,7 @@ export async function handleChatInput(
 		// Fork (owner, 2026-11-29): the same language picks the German prompt
 		// set, tool texts and harness texts (core/german.ts).
 		language: turnLanguage,
+		...(learnerProfile ? { learnerProfile } : {}),
 	};
 	// Fork (owner, 2026-11-24): the project's bookshelf. Practice always
 	// gets it (no toggles there); teacher and prober unless the books toggle

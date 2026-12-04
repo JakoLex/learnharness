@@ -331,18 +331,19 @@ export function createProberTools(
 		spawn: ctx.spawn,
 		searchAvailable: ctx.searchAvailable,
 	});
-	// Quizzing mechanics (owner 2026-09-27): free-recall swaps the probe
-	// quiz for the probe explain — one quizzing tool at a time, whichever
-	// the settings arm. ask stays always-on. The registry keys are the
-	// PHASE names (probe/recall, owner 2026-10-09) — distinct from the
-	// teach tools so the schema boundary is visible to the model.
-	const mechanics = quizMechanics(enabled);
-	// The armed quizzing tool, widened to the registry's heterogeneous
-	// AgentTool record BEFORE the filter (a conditional spread of two
-	// differently-typed literals makes the whole object's type a union —
-	// unusable as Record<string, AgentTool<any>> downstream).
-	const quizzing: Record<string, AgentTool<any>> =
-		mechanics === "free" ? { recall: probeExplainTool } : { probe: probeQuizTool };
+	// Answer forms (fork, owner 2026-12-04; was one quizzing tool at a time,
+	// owner 2026-09-27): every form the settings leave on joins the registry
+	// and the prober picks per question. ask stays always-on. The registry
+	// keys are the PHASE names (probe/recall, owner 2026-10-09) — distinct
+	// from the teach tools so the schema boundary is visible to the model.
+	const forms = answerForms(enabled);
+	// Widened to the registry's heterogeneous AgentTool record BEFORE the
+	// filter (a conditional spread of two differently-typed literals makes
+	// the whole object's type a union — unusable downstream).
+	const quizzing: Record<string, AgentTool<any>> = {
+		...(forms.choice ? { probe: probeQuizTool } : {}),
+		...(forms.free ? { recall: probeExplainTool } : {}),
+	};
 	// healToolRecord (owner, 2026-10-09 — the whitehead generalization):
 	// the standard argument heal over the WHOLE registry — every tool,
 	// not just the one the latest wobble incident landed on.
@@ -455,14 +456,18 @@ export interface TeacherToolContext extends PlanToolContext {
  * future toggleables (question-tool variants, …) need no change here.
  * Absent/undefined = enabled — tests and old records see today's set.
  */
-/** The quizzing mechanics (owner 2026-09-27): `tools.explain === true` in
- *  the resolved settings ⇒ free-recall checks (explain armed, quiz dropped)
- *  — anything else ⇒ multiple choice, exactly today's set. Mechanics-
- *  managed, NOT individually toggleable: quiz/explain never pass through
- *  filterEnabledTools (the 2026-09-19 wedge ruling stands — a quiz-less
- *  prober collapses its assessment flow). */
-export function quizMechanics(enabled?: EnabledTools): "choice" | "free" {
-	return enabled?.explain === true ? "free" : "choice";
+/** The answer forms (fork, owner 2026-12-04 — "Man soll dort auswählen
+ *  können welche Art von Formen man haben möchte"; replaces the one-tool
+ *  quizzing mechanics of 2026-09-27). `tools.quiz` switches multiple choice
+ *  (quiz / probe), `tools.explain` free recall (explain / recall); absent =
+ *  on, so both tutors carry both and pick per question. Never zero: with
+ *  both off, multiple choice stays (the 2026-09-19 wedge ruling — a
+ *  quiz-less prober collapses its assessment flow). quiz/explain never pass
+ *  through filterEnabledTools; this is their only switch. */
+export function answerForms(enabled?: EnabledTools): { choice: boolean; free: boolean } {
+	const free = enabled?.explain !== false;
+	const choice = enabled?.quiz !== false || !free;
+	return { choice, free };
 }
 
 /** Strip the mechanics keys so filterEnabledTools can never drop the
@@ -477,14 +482,15 @@ export function createTeacherTools(
 	ctx: TeacherToolContext,
 	enabled?: EnabledTools,
 ): Record<string, AgentTool<any>> {
-	// Quizzing mechanics (owner 2026-09-27): free-recall swaps the teach
-	// quiz for the teach explain — one quizzing tool at a time, whichever
-	// the settings arm. ask stays always-on.
-	const mechanics = quizMechanics(enabled);
-	// Same widening as the prober's (see above) — the conditional spread of
-	// two differently-typed literals collapses into an unusable union type.
-	const quizzing: Record<string, AgentTool<any>> =
-		mechanics === "free" ? { explain: teachExplainToolFor(ctx) } : { quiz: teachQuizToolFor(ctx) };
+	// Answer forms (fork, owner 2026-12-04): every form that is on — the
+	// teacher picks per question (basic checks mostly multiple choice, the
+	// deeper check mostly free recall). ask stays always-on.
+	const forms = answerForms(enabled);
+	// Same widening as the prober's (see above).
+	const quizzing: Record<string, AgentTool<any>> = {
+		...(forms.choice ? { quiz: teachQuizToolFor(ctx) } : {}),
+		...(forms.free ? { explain: teachExplainToolFor(ctx) } : {}),
+	};
 	// healToolRecord — same standard as the prober's registry (above).
 	return healToolRecord(
 		filterEnabledTools(

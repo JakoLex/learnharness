@@ -217,6 +217,13 @@ export function settingsFile(): string {
 	return path.join(/* turbopackIgnore: true */ userRoot(), "settings.json");
 }
 
+/** The learner profile (fork, owner 2026-12-04): one per account, beside
+ *  settings.json — learning preferences + stumbling blocks the conversation
+ *  agents keep current (core/learner-profile.ts). */
+export function learnerProfileFile(): string {
+	return path.join(/* turbopackIgnore: true */ userRoot(), "learner-profile.json");
+}
+
 /**
  * User prompt-override files (settings-storage wave, 2026-09-19): the
  * per-segment system-prompt overrides mirroring the SOURCE layout
