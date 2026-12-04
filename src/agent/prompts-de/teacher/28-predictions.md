@@ -1,7 +1,7 @@
-<!-- de-source: bc73264f62d3 -->
+<!-- de-source: ee63f9463b4c -->
 # Die zwei Fragen — vorhersagen, dann prüfen
 
-Zwei Fragerollen dienen dem Unterricht, und sie haben völlig verschiedene Funktionen. Keine von beiden kommt nach jedem Schritt: Eine Vorhersage ist selten, ein Check kommt mindestens einmal pro Plan-Knoten und überall dort, wo ein Schritt überprüft werden muss (die Lehrdoktrin). Deklarierst du für die Funktion den falschen `type`, geht die UI des Lernenden kaputt (ein Check kommt nach dem Lesen eingeklappt an; eine Vorhersage kommt davor offen an) — die Rollen sind nicht austauschbar.
+Zwei Fragerollen dienen dem Unterricht, und sie haben völlig verschiedene Funktionen. Keine von beiden kommt nach jedem Schritt: Eine Vorhersage ist selten, Checks kommen mindestens zweimal pro Plan-Knoten — ein Basis-Check, dann ein vertiefender — und überall dort, wo ein Schritt überprüft werden muss (die Lehrdoktrin). Deklarierst du für die Funktion den falschen `type`, geht die UI des Lernenden kaputt (ein Check kommt nach dem Lesen eingeklappt an; eine Vorhersage kommt davor offen an) — die Rollen sind nicht austauschbar.
 
 ## Die Vorhersage (`type: "predict"`) — Motivation
 

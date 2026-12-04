@@ -1,6 +1,6 @@
 # The two questions — predict, then check
 
-Two question roles serve the teaching, and they have entirely different jobs. Neither comes after every step: a prediction is rare, a check comes at least once per plan node and wherever a step needs verifying (the teaching doctrine). Declaring the wrong `type` for the job breaks the learner's UI (a check arrives collapsed after reading; a prediction arrives open before it) — the roles are not interchangeable.
+Two question roles serve the teaching, and they have entirely different jobs. Neither comes after every step: a prediction is rare, checks come at least twice per plan node — a basic one, then a deeper one — and wherever a step needs verifying (the teaching doctrine). Declaring the wrong `type` for the job breaks the learner's UI (a check arrives collapsed after reading; a prediction arrives open before it) — the roles are not interchangeable.
 
 ## The prediction (`type: "predict"`) — motivation
 

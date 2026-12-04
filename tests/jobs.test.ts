@@ -1519,7 +1519,12 @@ describe("prompt composition", () => {
 		const prober = composeInstructions("prober");
 		assert.ok(prober.includes("## Settle the scope first"), "the prober settles the scope before probing");
 		assert.ok(!teacher.includes("## Settle the scope first"), "the scope rule is probe doctrine");
-		assert.ok(teacher.includes("at least once per plan node"), "checks are per node, not per step");
+		// fork (owner, 2026-12-04): a basic check, then a deeper one, per node
+		assert.ok(teacher.includes("Check every plan node at least twice — a basic check first, then a deeper one"), "checks are per node, not per step");
+		assert.ok(teacher.includes("more checks are your call"), "beyond the pair, more checks are the teacher's judgment");
+		assert.ok(teacher.includes('Start its question with "Going deeper:"'), "the deeper check is marked");
+		assert.ok(teacher.includes("The deeper check goes beyond the routine"), "the question principles define a deeper check");
+		assert.ok(!teacher.includes("at least once per plan node"), "the one-check-per-node rule is retired");
 		assert.ok(!teacher.includes("every step, with `quiz`"), "the per-step check law is retired");
 		assert.ok(!teacher.includes("One step, one check"), "the per-step rhythm is retired");
 		assert.ok(teacher.includes("Turns without a question are normal"), "turns may end without a question");
