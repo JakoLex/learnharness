@@ -288,6 +288,10 @@ html {
 	.lh-dock-sheet > :last-child {
 		margin-top: auto;
 	}
+	/* The jump-to-latest arrow belongs to the covered conversation. */
+	.lh-dock-sheet [data-lh-scroll-button] {
+		display: none;
+	}
 	.lh-side-popover {
 		left: 0 !important;
 		top: 0 !important;

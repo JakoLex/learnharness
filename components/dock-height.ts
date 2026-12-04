@@ -33,11 +33,17 @@ export interface DockHeightMeasurements {
 const PHONE_QUERY = "(max-width: 767px)";
 const PHONE_DOCK_SHARE = 0.6;
 
-function phoneDockCap(): number | undefined {
+function phoneDockCap(block?: HTMLElement): number | undefined {
 	if (typeof window === "undefined" || typeof window.matchMedia !== "function") return undefined;
+	// Fork (owner, 2026-12-04: on the phone "gleich alles vollbild"): below
+	// 640px an expanded question is a full-screen sheet (globals.css
+	// .lh-dock-sheet) — the conversation is covered anyway, so the card may
+	// use the whole screen height instead of 60 %.
+	if (block?.closest(".lh-dock-sheet") && window.matchMedia(PHONE_SHEET_QUERY).matches) return Math.max(window.innerHeight - 16, 0);
 	if (!window.matchMedia(PHONE_QUERY).matches) return undefined;
 	return Math.round(window.innerHeight * PHONE_DOCK_SHARE);
 }
+const PHONE_SHEET_QUERY = "(max-width: 639.98px)";
 
 /** Owner (session-appearance-layout): a scroll area showing fewer than about
  *  three lines is useless — the whole question card scrolls instead,
@@ -146,7 +152,7 @@ export function syncDockHeight(elements: DockHeightElements, expanded: boolean) 
 		questionPaddingHeight: question ? regionChrome(question) : 0,
 		questionMinContentHeight: question ? minContentHeight(question) : 0,
 		...(question ? { questionNaturalHeight: naturalRegionHeight(question, height(question)) } : {}),
-		maxDockHeight: phoneDockCap(),
+		maxDockHeight: phoneDockCap(block),
 	});
 	if (budget.questionMaxHeight === null) block.style.removeProperty("--dock-max-h");
 	else block.style.setProperty("--dock-max-h", budget.scrollWholeContent ? "none" : `${budget.questionMaxHeight}px`);
