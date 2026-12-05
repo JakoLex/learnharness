@@ -7,14 +7,17 @@
  * - STACKED (every native question): the card is the larger of the default
  *   width and its widest content that cannot wrap (code lines, display math,
  *   long words), capped at the transcript width.
- * - TWO COLUMNS (questions with options only): question on the left,
- *   options + confidence on the right, "Your thinking" full width below.
- *   Trigger: at the default stacked width the question part is at least as
- *   tall as the answer part. Fit: both column minimums side by side within
- *   the transcript width. Each column is at least 23rem (or its unbreakable
- *   content) and at most 70ch (raised by unbreakable content and by the
- *   natural width of diagrams/images). Widths: find the lowest card height
- *   reachable, then narrow each column as far as it can go at that height.
+ * - TWO COLUMNS (fork, owner 2026-12-05: "nutzen den Bildschirm nicht"):
+ *   questions with options put the question with "Your thinking" under it on
+ *   the left and options + confidence on the right; text-answer questions put
+ *   the question on the left and "Your answer" on the right. Whenever both
+ *   column minimums fit side by side within the budget (the transcript
+ *   width, less the plan diagram's room — chat.tsx); the old height trigger
+ *   (question at least as tall as the answers) is gone. Each column is at
+ *   least 23rem (or its unbreakable content) and at most 70ch (raised by
+ *   unbreakable content and by the natural width of diagrams/images).
+ *   Widths: find the lowest card height reachable, then narrow each column
+ *   as far as it can go at that height.
  *
  * Diagrams/images count as shrinkable: their natural width is a PREFERRED
  * minimum. When a question diagram cannot keep its natural width beside the
@@ -61,12 +64,6 @@ export const WIDTH_STEP = 16;
  *  w-full shrink handles narrow windows). */
 export function stackedWidth(base: number, need: number, available: number): number {
 	return Math.max(base, Math.min(Math.max(base, need), available));
-}
-
-/** Two-column trigger: question part at least as tall as the answer part,
- *  both measured at the default stacked width. */
-export function twoColumnTriggered(questionHeight: number, answerHeight: number): boolean {
-	return questionHeight + HEIGHT_TOLERANCE >= answerHeight;
 }
 
 /** Ascending widths from min to max at WIDTH_STEP, max included. */
@@ -154,17 +151,17 @@ export interface LayoutInput {
 	base: number;
 	/** Widest unbreakable content in the stacked layout (px, card inner). */
 	stackedNeed: number;
-	/** Present only for questions with options. */
-	columns?: { triggered: boolean; question: ColumnSpec; answer: ColumnSpec };
+	/** Present when the card has an answer side for a second column. */
+	columns?: { question: ColumnSpec; answer: ColumnSpec };
 }
 
 export function solveQuestionLayout(input: LayoutInput, step = WIDTH_STEP): QuestionLayout {
-	if (input.columns?.triggered) {
+	if (input.columns) {
 		const solved = solveColumns(input.columns.question, input.columns.answer, input.available, step);
 		if (solved) return { kind: "columns", ...solved, width: solved.question + solved.answer };
 	}
-	// Triggered columns that did not fit could fit in a wider budget.
-	const binding = !!input.columns?.triggered || Math.max(input.base, input.stackedNeed) > input.available + 0.5;
+	// Columns that did not fit could fit in a wider budget.
+	const binding = !!input.columns || Math.max(input.base, input.stackedNeed) > input.available + 0.5;
 	return { kind: "stacked", width: stackedWidth(input.base, input.stackedNeed, input.available), binding };
 }
 
@@ -188,6 +185,32 @@ export const ANSWER_OPTIONS_PAD = "pl-3 pr-4 pt-3";
  *  whose padding is the card's, rebuild the same geometry from them. */
 export const ANSWER_COLUMN_INSET_CSS = "1.75rem";
 export const COLUMN_GAP_CSS = "1.5rem";
+/** The learner's field (the form around "Your thinking" / "Your answer"):
+ *  stacked it is the card's full-width bottom row under a hairline; in two
+ *  columns it sits in a column (under the question, or as the answer side)
+ *  and needs no separator. The probe measures the columns variant. */
+export const LEARNER_FIELD_STACKED = "border-t border-border/60 p-1.5";
+export const LEARNER_FIELD_COLUMNS = "p-1.5";
+
+/** Room the plan diagram keeps beside a widened card (fork, owner
+ *  2026-12-05: "Platz für den Graph lassen"), in rem. */
+export const PLAN_ROOM_REM = 20;
+
+/** The widest the dock container may grow while the plan diagram sits in
+ *  the band's right flank: the diagram keeps `planRoom` px between the
+ *  card's gap and its own right gap (`gap` each), and the card's left edge
+ *  stays at least half a rem from the band's (as the Full transcript does). */
+export function planRoomCap(blockWidth: number, rem: number, planRoom: number, gap: number): number {
+	return blockWidth - rem / 2 - planRoom - 2 * gap;
+}
+
+/** How far left a widened, centered dock container moves so the plan
+ *  diagram keeps `planRoom` px (0 when centered already leaves that much);
+ *  never past half a rem from the band's left edge. Pure. */
+export function planRoomShift(blockWidth: number, dockWidth: number, rem: number, planRoom: number, gap: number): number {
+	const centeredFlank = blockWidth / 2 - dockWidth / 2 - 2 * gap;
+	return Math.max(0, Math.min(planRoom - centeredFlank, blockWidth / 2 - dockWidth / 2 - rem / 2));
+}
 
 /** The root font size (px) the rem-based geometry below scales with. */
 export function rootRem(doc: Document | undefined = typeof document === "undefined" ? undefined : document): number {
@@ -234,6 +257,11 @@ export interface QuestionParts {
 	options: HTMLElement | null;
 	/** The confidence row (quizzes only). */
 	confidence: HTMLElement | null;
+	/** The learner's field (the form around "Your thinking" / "Your
+	 *  answer"). In two columns it sits under the question when there are
+	 *  options, and is the answer column for text answers. Absent: a card
+	 *  without options then has no second column. */
+	field?: HTMLElement | null;
 	/** Where diagrams/images are LIVE, when question/options are themselves
 	 *  stand-ins (answered cards): natural sizes are read there. */
 	media?: { question: HTMLElement; options: HTMLElement | null };
@@ -302,20 +330,31 @@ export function createQuestionProbe(parts: QuestionParts, host: HTMLElement = pa
 	const question = cloneWithImageSizes(parts.question) as HTMLElement;
 	const options = parts.options ? withoutDrafts(cloneWithImageSizes(parts.options) as HTMLElement) : null;
 	const confidence = options && parts.confidence ? (parts.confidence.cloneNode(true) as HTMLElement) : null;
+	// The learner's field, measured as it sits in a column (no hairline).
+	const field = parts.field ? withoutDrafts(cloneWithImageSizes(parts.field) as HTMLElement) : null;
+	if (field) field.className = LEARNER_FIELD_COLUMNS;
 	// STACKED: the live stacked card's box model (16px sides throughout).
 	// flow-root sections keep each part's own margins inside its height.
+	// The field is outside the stacked question area, so not measured here.
 	const sBox = place(div(STACKED_AREA_PAD));
 	const sQuestion = div("flow-root");
 	const sAnswer = div("flow-root");
 	sBox.append(sQuestion, sAnswer);
-	// TWO COLUMNS: the live columns' box model.
-	const qBox = place(div(QUESTION_COLUMN_PAD));
+	// TWO COLUMNS: the live columns' box model. The question column is the
+	// padded question area with the field (options only) below it; its
+	// padding is the question area's, so 70ch is the question text's width.
+	const qCol = place(div("flow-root"));
+	const qBox = div(QUESTION_COLUMN_PAD);
+	qCol.append(qBox);
 	let aBox: HTMLElement | null = null;
 	let pad: HTMLElement | null = null;
 	if (options) {
 		aBox = place(div(ANSWER_COLUMN_FRAME));
 		pad = div(ANSWER_OPTIONS_PAD);
 		aBox.append(pad);
+	} else if (field) {
+		// Text answers: the field is the answer column.
+		aBox = place(div(ANSWER_COLUMN_FRAME));
 	}
 	const arrange = (mode: "stacked" | "columns") => {
 		if (mode === "stacked") {
@@ -335,6 +374,7 @@ export function createQuestionProbe(parts: QuestionParts, host: HTMLElement = pa
 			confidence.className = CONFIDENCE_ROW_PAD;
 			pad!.append(confidence);
 		}
+		if (field) (options ? qCol : aBox!).append(field);
 	};
 	arrange("stacked");
 	const ch = doc.createElement("div");
@@ -387,7 +427,7 @@ export function createQuestionProbe(parts: QuestionParts, host: HTMLElement = pa
 	 *  or KaTeX glyph svgs (their viewBoxes are not display sizes). */
 	const mediaNatural = (box: HTMLElement) => {
 		const source = parts.media ?? parts;
-		const live = box === qBox ? source.question : source.options;
+		const live = box === qCol ? source.question : source.options;
 		if (!live) return 0;
 		let widest = 0;
 		for (const svg of live.querySelectorAll<SVGSVGElement>(MEDIA_SVG)) {
@@ -401,23 +441,26 @@ export function createQuestionProbe(parts: QuestionParts, host: HTMLElement = pa
 		}
 		for (const img of live.querySelectorAll("img")) if (img.naturalWidth > widest) widest = img.naturalWidth;
 		if (!widest) return 0;
-		const cs = getComputedStyle(box);
+		const cs = getComputedStyle(sidesOf(box));
 		return Math.ceil(widest + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight)
 			+ parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth));
 	};
+	/** The box whose sides are a column's horizontal chrome: the question
+	 *  column's padded question area (the wrapper itself has none). */
+	const sidesOf = (box: HTMLElement) => (box === qCol ? qBox : box);
 	const chPx = ch.getBoundingClientRect().width;
 
 	return {
 		/** The stacked card's question area (at the card's inner width). */
 		stacked: sBox,
-		/** Question part and answer part heights in the stacked card. */
-		stackedHeights(width: number): [number, number] {
-			sBox.style.width = `${width}px`;
-			return [sQuestion.getBoundingClientRect().height, sAnswer.getBoundingClientRect().height];
-		},
 		/** Move the parts into the two-column boxes (after stacked measuring). */
 		toColumns() { arrange("columns"); },
-		question: qBox,
+		/** The question column: the padded question area (`questionArea`),
+		 *  then the learner's field when the card has options. */
+		question: qCol,
+		questionArea: qBox,
+		/** The answer column: options + confidence, or the field alone for
+		 *  text answers; null when the card has neither. */
 		answer: aBox,
 		chPx,
 		height,
@@ -425,7 +468,7 @@ export function createQuestionProbe(parts: QuestionParts, host: HTMLElement = pa
 		mediaNatural,
 		/** Column constraints for the two-column solver. */
 		column(box: HTMLElement, floor: number): ColumnSpec {
-			const cs = getComputedStyle(box);
+			const cs = getComputedStyle(sidesOf(box));
 			const chrome = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight)
 				+ parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth);
 			const min = Math.max(floor, unbreakable(box, floor));
@@ -464,8 +507,8 @@ export interface MeasuredColumn {
  */
 export interface QuestionMeasure {
 	stackedNeed: number;
-	/** Present only for questions with options. */
-	columns?: { triggered: boolean; question: MeasuredColumn; answer: MeasuredColumn };
+	/** Present when the card has an answer side (options, or a text field). */
+	columns?: { question: MeasuredColumn; answer: MeasuredColumn };
 }
 
 type Probe = ReturnType<typeof createQuestionProbe>;
@@ -520,26 +563,22 @@ export function curveHeight(c: MeasuredColumn, width: number): number {
 	return c.heights[lo]!;
 }
 
-/** The content-only pass: overflow scans, diagram widths, 70ch, the
- *  trigger heights and both columns' height curves. */
+/** The content-only pass: overflow scans, diagram widths, 70ch and both
+ *  columns' height curves. */
 export function measureQuestionContent(probe: Probe, options: Pick<MeasureOptions, "base" | "floor">): QuestionMeasure {
 	const { base, floor } = options;
 	// Stacked, as the live stacked card lays out: its widest unbreakable
-	// content, and the trigger — the question part at least as tall as the
-	// answer part (options + confidence), both at the default width.
+	// content at the default width.
 	const stackedNeed = probe.unbreakable(probe.stacked, base);
 	if (!probe.answer) return { stackedNeed };
-	const [qh, ah] = probe.stackedHeights(base);
-	const triggered = twoColumnTriggered(qh, ah);
 	probe.toColumns();
-	// Not triggered: the columns are never used, the curves never needed.
 	const column = (box: HTMLElement): MeasuredColumn => {
 		const spec = probe.column(box, floor);
-		const widths = triggered ? curveWidths(spec.min, spec.preferredMin, spec.max) : [spec.min];
-		const heights = triggered ? heightCurve(widths, (w) => probe.height(box, w)) : [0];
+		const widths = curveWidths(spec.min, spec.preferredMin, spec.max);
+		const heights = heightCurve(widths, (w) => probe.height(box, w));
 		return { min: spec.min, preferredMin: spec.preferredMin, max: spec.max, widths, heights };
 	};
-	return { stackedNeed, columns: { triggered, question: column(probe.question), answer: column(probe.answer) } };
+	return { stackedNeed, columns: { question: column(probe.question), answer: column(probe.answer) } };
 }
 
 /** Decide the layout for a budget from the measured numbers alone. */
@@ -551,7 +590,7 @@ export function solveMeasured(m: QuestionMeasure, input: Pick<MeasureOptions, "a
 		available: input.available,
 		base: input.base,
 		stackedNeed: m.stackedNeed,
-		...(m.columns ? { columns: { triggered: m.columns.triggered, question: spec(m.columns.question), answer: spec(m.columns.answer) } } : {}),
+		...(m.columns ? { columns: { question: spec(m.columns.question), answer: spec(m.columns.answer) } } : {}),
 	});
 }
 

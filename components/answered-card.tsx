@@ -47,9 +47,11 @@ export function AnsweredCard({ answer: savedAnswer, input, toolCallId }: { answe
 
 	// ADAPT QUESTION LAYOUT on the record (owner, session-appearance-layout):
 	// an answered question gets two columns exactly when its question card
-	// did — the same solver, measured on a stand-in of the question card
-	// (questionCardStandIn) built from this card's own rendered markdown,
-	// at the same reference width. The card stays full transcript width:
+	// would at the transcript width — the same solver, measured on a stand-in
+	// of the question card (questionCardStandIn, "Your thinking" under the
+	// question as there) built from this card's own rendered markdown, at the
+	// same reference width. (The pending card's budget also leaves the plan
+	// diagram its room; the record's does not.) The card stays full transcript width:
 	// the answer column keeps the question card's width, the question takes
 	// the rest. Measured once, the first time the card nears the screen.
 	const { appearance } = useAppearance();
@@ -114,6 +116,8 @@ export function AnsweredCard({ answer: savedAnswer, input, toolCallId }: { answe
 				context: detailsRef.current,
 				options: labels,
 				optionLetters: answer.options?.map(({ index }) => optionLetters.get(index)),
+				// Probe/Recall were asked while probing (the shorter field).
+				teach: answer.tool !== "probe" && answer.tool !== "recall",
 			});
 			return { root: live.root, ...standIn, media: { question: live.question, options: live.options } };
 		},

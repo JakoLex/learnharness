@@ -135,6 +135,15 @@ test("the question card stand-in mirrors the pending card: options, I don't know
 		assert.doesNotMatch(row.firstElementChild!.className, /mt-0\.5/);
 	}
 	assert.ok(quiz.confidence?.textContent?.includes("Confidence"));
+	// "Your thinking", empty, as the pending card's question column carries it.
+	assert.ok(quiz.field.textContent!.includes("YOUR THINKING"));
+	const thinking = quiz.field.querySelector<HTMLElement>('[data-empty="true"]')!;
+	assert.match(thinking.className, /min-h-10/, "probing size unless asked while teaching");
+	const taught = questionCardStandIn(document as unknown as Document, {
+		label: "Check", kind: "quiz", multiSelect: false, teach: true,
+		question: live("<p>Q</p>"), context: null, options: [live("<p>A</p>")],
+	});
+	assert.match(taught.field.querySelector<HTMLElement>('[data-empty="true"]')!.className, /min-h-\[4\.5rem\]/);
 
 	const ask = questionCardStandIn(document as unknown as Document, {
 		label: "Question", kind: "ask", multiSelect: true,

@@ -5,10 +5,11 @@ import {
 	curveHeight,
 	curveWidths,
 	heightCurve,
+	planRoomCap,
+	planRoomShift,
 	solveColumns,
 	solveQuestionLayout,
 	stackedWidth,
-	twoColumnTriggered,
 	widthGrid,
 	type ColumnSpec,
 } from "../components/question-layout.ts";
@@ -33,12 +34,22 @@ describe("stacked width", () => {
 	});
 });
 
-describe("two-column trigger", () => {
-	it("question at least as tall as the answers (1px tolerance)", () => {
-		assert.equal(twoColumnTriggered(300, 200), true);
-		assert.equal(twoColumnTriggered(200, 200), true);
-		assert.equal(twoColumnTriggered(199.5, 200), true);
-		assert.equal(twoColumnTriggered(150, 200), false);
+describe("the plan diagram's room (fork, owner 2026-12-05)", () => {
+	// 16px rem, the 20rem room (320px), 16px gaps.
+	it("caps the dock so the diagram keeps its room and the card half a rem of margin", () => {
+		assert.equal(planRoomCap(2000, 16, 320, 16), 2000 - 8 - 320 - 32);
+		assert.equal(planRoomCap(1000, 20, 400, 16), 1000 - 10 - 400 - 32);
+	});
+	it("moves a widened card left only as far as the room needs, never past the margin", () => {
+		// Centered 1000 in 2000 leaves 500 - 32 = 468 >= 320: stays centered.
+		assert.equal(planRoomShift(2000, 1000, 16, 320, 16), 0);
+		// Centered 1400 leaves 300 - 32 = 268: 52px short, so 52 left.
+		assert.equal(planRoomShift(2000, 1400, 16, 320, 16), 52);
+		// At the cap the left edge lands at half a rem.
+		const cap = planRoomCap(2000, 16, 320, 16);
+		assert.equal(planRoomShift(2000, cap, 16, 320, 16), 2000 / 2 - cap / 2 - 8);
+		// Wider than the cap (a narrower budget elsewhere): still never past the margin.
+		assert.equal(planRoomShift(2000, 1990, 16, 320, 16), 0);
 	});
 });
 
@@ -126,19 +137,23 @@ describe("question layout", () => {
 	const answer: ColumnSpec = { min: 368, preferredMin: 368, max: 600, height: () => 120 };
 	const question = textColumn(600 * 24 * 20);
 
-	it("text-answer questions (no columns input) stay stacked", () => {
+	it("a card without an answer side (no columns input) stays stacked", () => {
 		assert.deepEqual(solveQuestionLayout({ available: 1400, base: 702, stackedNeed: 0 }), { kind: "stacked", width: 702, binding: false });
 	});
 
-	it("an untriggered question stays stacked; a triggered one that fits goes to columns", () => {
-		assert.equal(solveQuestionLayout({ available: 1400, base: 702, stackedNeed: 0, columns: { triggered: false, question, answer } }).kind, "stacked");
-		const layout = solveQuestionLayout({ available: 1400, base: 702, stackedNeed: 0, columns: { triggered: true, question, answer } });
+	it("columns whenever both floors fit, however short the question (no height trigger)", () => {
+		const layout = solveQuestionLayout({ available: 1400, base: 702, stackedNeed: 0, columns: { question, answer } });
 		assert.equal(layout.kind, "columns");
 		assert.equal(layout.width, 968);
+		// A one-line question beside tall answers: still two columns.
+		const short = solveQuestionLayout({ available: 1400, base: 702, stackedNeed: 0, columns: { question: textColumn(368 * 24), answer: textColumn(600 * 24 * 12) } });
+		assert.equal(short.kind, "columns");
+		// Exactly the two floors: fits.
+		assert.equal(solveQuestionLayout({ available: 736, base: 702, stackedNeed: 0, columns: { question, answer } }).kind, "columns");
 	});
 
-	it("a triggered question that cannot fit falls back to the stacked rule", () => {
-		const layout = solveQuestionLayout({ available: 720, base: 702, stackedNeed: 710, columns: { triggered: true, question, answer } });
+	it("columns that cannot fit fall back to the stacked rule", () => {
+		const layout = solveQuestionLayout({ available: 720, base: 702, stackedNeed: 710, columns: { question, answer } });
 		assert.deepEqual(layout, { kind: "stacked", width: 710, binding: true });
 	});
 });
@@ -148,9 +163,9 @@ describe("reusing a solved layout", () => {
 	const question = textColumn(600 * 24 * 20);
 
 	it("marks results the budget limited", () => {
-		const free = solveQuestionLayout({ available: 1400, base: 702, stackedNeed: 0, columns: { triggered: true, question, answer } });
+		const free = solveQuestionLayout({ available: 1400, base: 702, stackedNeed: 0, columns: { question, answer } });
 		assert.equal(free.binding, false, "600 + 600 fit in 1400");
-		const tight = solveQuestionLayout({ available: 1000, base: 702, stackedNeed: 0, columns: { triggered: true, question, answer } });
+		const tight = solveQuestionLayout({ available: 1000, base: 702, stackedNeed: 0, columns: { question, answer } });
 		assert.equal(tight.binding, true);
 		assert.equal(solveQuestionLayout({ available: 1400, base: 702, stackedNeed: 900 }).binding, false);
 		assert.equal(solveQuestionLayout({ available: 800, base: 702, stackedNeed: 900 }).binding, true);
@@ -202,8 +217,8 @@ describe("height curves: measure once, decide by arithmetic", () => {
 			const cheap = (m: typeof qc): ColumnSpec => ({ ...m, height: (w) => curveHeight(m, w) });
 			for (let available = 700; available <= 1500; available += 3) {
 				const input = { available, base: 702, stackedNeed: 0 };
-				const exact = solveQuestionLayout({ ...input, columns: { triggered: true, question: live(q, qc), answer: live(a, ac) } });
-				const decided = solveQuestionLayout({ ...input, columns: { triggered: true, question: cheap(qc), answer: cheap(ac) } });
+				const exact = solveQuestionLayout({ ...input, columns: { question: live(q, qc), answer: live(a, ac) } });
+				const decided = solveQuestionLayout({ ...input, columns: { question: cheap(qc), answer: cheap(ac) } });
 				assert.deepEqual(decided, exact, `${lines}/${answerLines} lines at ${available}`);
 			}
 		}

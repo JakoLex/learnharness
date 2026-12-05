@@ -7,6 +7,8 @@ import { parseHTML } from "linkedom";
 import { QuestionDock, type QuestionLayoutRequest } from "../components/question-dock.tsx";
 import {
 	CONFIDENCE_ROW_PAD,
+	LEARNER_FIELD_COLUMNS,
+	LEARNER_FIELD_STACKED,
 	QUESTION_COLUMN_PAD,
 	STACKED_AREA_PAD,
 	createQuestionProbe,
@@ -89,7 +91,7 @@ test("adaptation off: today's stacked card, nothing measured, no layout reported
 	} finally { await act(async () => root.unmount()); host.remove(); }
 });
 
-test("adaptation on: question left, options + confidence right (one scroller), thinking full width below; typing never re-measures", async () => {
+test("adaptation on: question with thinking under it left, options + confidence right (one scroller); typing never re-measures", async () => {
 	const layouts: (QuestionLayout | null)[] = [];
 	measurements = 0;
 	const { host, root, render } = await mount(request, layouts);
@@ -100,24 +102,35 @@ test("adaptation on: question left, options + confidence right (one scroller), t
 		assert.equal(solved?.kind, "columns");
 		const grid = host.querySelector<HTMLElement>('[data-testid="question-columns"]')!;
 		assert.ok(grid.hasAttribute("data-dock-height-region"), "the row is the dock's height-variable region");
-		const [left, right] = [...grid.children] as HTMLElement[];
-		assert.ok(left!.querySelector("[data-question-part]"));
-		assert.equal(left!.querySelector("[data-question-options]"), null);
-		assert.ok(right!.querySelector("[data-question-options]"));
+		// Grid areas (fork, owner 2026-12-05): the question with "Your
+		// thinking" under it on the left, the answer column spanning both rows.
+		assert.equal(grid.style.gridTemplateAreas, '"question answer" "field answer"');
+		assert.equal(grid.style.gridTemplateRows, "1fr auto");
+		const left = grid.querySelector<HTMLElement>('[data-dock-column="question"][data-dock-scroll-area]')!;
+		const right = grid.querySelector<HTMLElement>('[data-dock-column="answer"]')!;
+		assert.equal(left.style.gridArea, "question");
+		assert.equal(right.style.gridArea, "answer");
+		assert.match(left.style.maxHeight, /--dock-fixed/, "the question area caps less the field under it");
+		assert.ok(left.querySelector("[data-question-part]"));
+		assert.equal(left.querySelector("[data-question-options]"), null);
+		assert.ok(right.querySelector("[data-question-options]"));
 		// Confidence scrolls with the options, as stacked (owner): both
 		// inside the answer column's one scroller, nothing pinned beside it.
-		const scroller = right!.querySelector<HTMLElement>("[data-dock-scroll-area]")!;
-		assert.equal(right!.children.length, 1, "nothing pinned outside the scroller");
+		const scroller = right.querySelector<HTMLElement>("[data-dock-scroll-area]")!;
+		assert.equal(right.children.length, 1, "nothing pinned outside the scroller");
 		assert.ok(scroller.querySelector("[data-question-options]"));
 		const confidence = scroller.querySelector<HTMLElement>("[data-question-confidence]")!;
 		assert.equal(confidence.previousElementSibling?.hasAttribute("data-question-options"), true);
 		// No divider; options and confidence centered together vertically.
-		assert.equal(right!.className.includes("border-l"), false);
+		assert.equal(right.className.includes("border-l"), false);
 		assert.equal(confidence.className.includes("border-t"), false);
-		assert.ok(right!.className.split(" ").includes("justify-center"));
-		// "Your thinking" stays outside the columns.
-		assert.equal(grid.querySelector('[data-testid="thinking-field"]'), null);
-		assert.ok(dock.querySelector('[data-testid="thinking-field"]'));
+		assert.ok(right.className.split(" ").includes("justify-center"));
+		// "Your thinking" is the left column's second item, without the
+		// stacked card's hairline.
+		const field = grid.querySelector<HTMLElement>('form[data-dock-column="question"]')!;
+		assert.equal(field.style.gridArea, "field");
+		assert.ok(field.querySelector('[data-testid="thinking-field"]'));
+		assert.equal(field.className.includes("border-t"), false);
 		assert.equal(document.querySelector("[data-question-layout-probe]"), null, "the probe is removed after measuring");
 
 		const before = measurements;
@@ -258,11 +271,18 @@ test("crossing the threshold keeps the same nodes both ways: focus, caret, scrol
 		assert.equal(dock.getAttribute("data-question-layout"), "columns");
 		const again = pick();
 		for (const key of Object.keys(wide) as (keyof typeof wide)[]) assert.equal(again[key], wide[key], `${key}: and narrow → wide`);
-		// Stacked: one scroll area holds question, options and confidence.
+		// Stacked: one scroll area holds question, options and confidence;
+		// the field is the full-width row under it, with its hairline.
 		await render({ ...request, available: 700 });
 		const area = dock.querySelector<HTMLElement>("[data-dock-scroll-area]")!;
 		assert.equal(dock.querySelectorAll("[data-dock-scroll-area]").length, 1);
 		assert.ok(area.contains(wide.question) && area.contains(wide.options) && area.contains(wide.slider));
+		assert.equal(area.contains(wide.thinking), false);
+		const form = dock.querySelector<HTMLElement>("form")!;
+		assert.equal(form.previousElementSibling, area);
+		assert.ok(form.className.includes("border-t"));
+		assert.equal(form.hasAttribute("data-dock-column"), false);
+		assert.equal(dock.querySelector("[data-dock-column]"), null, "no column items while stacked");
 	} finally { await act(async () => root.unmount()); host.remove(); }
 });
 
@@ -364,23 +384,59 @@ test("geometry follows the root font size; text-metric styles are part of the la
 	assert.notEqual(layoutFontKey(a), layoutFontKey({ ...a, proseFontSize: 18 }));
 });
 
-test("the trigger measures the stacked card's own box model; columns use theirs", () => {
+test("the probe measures the stacked card's own box model; columns use theirs, the field included", () => {
 	const root = document.createElement("div"); document.body.append(root);
 	const question = document.createElement("div"); question.textContent = "Q";
 	const options = document.createElement("div"); options.textContent = "O";
 	const confidence = document.createElement("div"); confidence.className = "pl-3 pr-4 pt-1.5 pb-3.5";
-	const probe = createQuestionProbe({ root, question, options, confidence });
+	const field = document.createElement("form"); field.className = LEARNER_FIELD_STACKED; field.textContent = "F";
+	const probe = createQuestionProbe({ root, question, options, confidence, field });
 	try {
-		// Stacked: question, options, confidence share the 16px-sided area.
+		// Stacked: question, options, confidence share the 16px-sided area;
+		// the field is outside it (not measured there).
 		assert.equal(probe.stacked.className, STACKED_AREA_PAD);
 		const [q, a] = [...probe.stacked.children] as HTMLElement[];
 		assert.equal(q!.textContent, "Q");
 		assert.equal(a!.textContent, "O");
 		assert.equal(a!.lastElementChild!.className, CONFIDENCE_ROW_PAD, "confidence: the stacked row, no column insets");
+		assert.equal(probe.stacked.textContent!.includes("F"), false);
 		probe.toColumns();
-		assert.equal(probe.question.className, QUESTION_COLUMN_PAD);
-		assert.equal(probe.question.textContent, "Q");
+		// The question column: the padded question area, then the field.
+		assert.equal(probe.questionArea.className, QUESTION_COLUMN_PAD);
+		assert.equal(probe.questionArea.textContent, "Q");
+		assert.equal(probe.question.textContent, "QF");
+		assert.equal(probe.question.lastElementChild!.className, LEARNER_FIELD_COLUMNS, "measured as it sits in a column");
 		assert.ok(probe.answer!.textContent!.includes("O"));
+		assert.equal(probe.answer!.textContent!.includes("F"), false);
 		assert.equal(probe.stacked.textContent, "", "the clones moved, not copied");
 	} finally { probe.dispose(); root.remove(); }
+	// Text answers: the field is the answer column.
+	const textRoot = document.createElement("div"); document.body.append(textRoot);
+	const textProbe = createQuestionProbe({ root: textRoot, question, options: null, confidence: null, field });
+	try {
+		textProbe.toColumns();
+		assert.equal(textProbe.question.textContent, "Q");
+		assert.equal(textProbe.answer!.textContent, "F");
+	} finally { textProbe.dispose(); textRoot.remove(); }
+	// No options and no field: no second column at all.
+	const bareRoot = document.createElement("div"); document.body.append(bareRoot);
+	const bare = createQuestionProbe({ root: bareRoot, question, options: null, confidence: null });
+	try { assert.equal(bare.answer, null); } finally { bare.dispose(); bareRoot.remove(); }
+});
+
+test("text answers: the question left, \"Your answer\" right", async () => {
+	const layouts: (QuestionLayout | null)[] = [];
+	const { host, root, render } = await mount(request, layouts, "t1", { toolName: "ask_user_question", input: { question: "Explain the chain rule." } as unknown as AskToolInput });
+	try {
+		const dock = host.querySelector('[data-testid="question-dock"]')!;
+		assert.equal(dock.getAttribute("data-question-layout"), "columns");
+		const grid = host.querySelector<HTMLElement>('[data-testid="question-columns"]')!;
+		assert.equal(grid.style.gridTemplateAreas, '"question field"');
+		const field = grid.querySelector<HTMLElement>('form[data-dock-column="answer"]')!;
+		assert.equal(field.style.gridArea, "field");
+		assert.ok(field.querySelector('[data-testid="answer-field"]'));
+		assert.equal(grid.querySelectorAll("[data-dock-scroll-area]").length, 1, "only the question area scrolls");
+		await render({ ...request, available: 700 });
+		assert.equal(dock.getAttribute("data-question-layout"), "stacked");
+	} finally { await act(async () => root.unmount()); host.remove(); }
 });

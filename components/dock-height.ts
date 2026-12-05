@@ -106,24 +106,55 @@ export function naturalRegionHeight(region: HTMLElement, height: number): number
 	return height + hidden;
 }
 
+/** Two-column grid items (fork, owner 2026-12-05): each names its column
+ * ("question" | "answer"). Items of one column stack in it — the question
+ * area with the learner's field under it — so the other items' heights are
+ * fixed chrome for that column's scroller. */
+export const DOCK_COLUMN_ATTR = "data-dock-column";
+const COLUMN_ITEM = `[${DOCK_COLUMN_ATTR}]`;
+
+/** The heights of the region's OTHER items in `item`'s column. */
+function columnSiblingsHeight(region: HTMLElement, item: HTMLElement): number {
+	const name = item.getAttribute(DOCK_COLUMN_ATTR);
+	let total = 0;
+	for (const other of region.querySelectorAll<HTMLElement>(COLUMN_ITEM)) {
+		if (other !== item && other.getAttribute(DOCK_COLUMN_ATTR) === name) total += other.getBoundingClientRect().height;
+	}
+	return total;
+}
+
 /** The part of the height region that is never scrollable content: a single
  * scroll area's own padding, or — two columns, whose row has no padding —
  * the costliest column's: its scroller's padding plus everything around the
- * scroller inside the column (wrapper padding, rows pinned beside it). A cap
- * at or below this leaves some scroller no content viewport at all. */
+ * scroller inside the column (wrapper padding, rows pinned beside it, the
+ * column's other grid items). A cap at or below this leaves some scroller no
+ * content viewport at all. */
 export function regionChrome(region: HTMLElement): number {
 	if (region.matches(SCROLL_AREA)) return edges(region);
 	let chrome = 0;
 	for (const scroller of region.querySelectorAll<HTMLElement>(SCROLL_AREA)) {
+		const found = scroller.closest<HTMLElement>(COLUMN_ITEM);
+		const item = found && found !== region && region.contains(found) ? found : null;
 		let fixed = edges(scroller);
-		for (let el: HTMLElement = scroller; el.parentElement && el.parentElement !== region; el = el.parentElement) {
+		for (let el: HTMLElement = scroller; el !== item && el.parentElement && el.parentElement !== region; el = el.parentElement) {
 			const parent = el.parentElement;
 			fixed += edges(parent);
 			for (const sibling of parent.children) if (sibling !== el) fixed += sibling.getBoundingClientRect().height;
 		}
+		if (item) fixed += columnSiblingsHeight(region, item);
 		chrome = Math.max(chrome, fixed);
 	}
 	return chrome + edges(region);
+}
+
+/** Each column item's `--dock-fixed`: the height its column's other items
+ * take, so a scroller that shares its column (the question area above the
+ * learner's field) caps at `--dock-max-h` less that. */
+export function syncColumnFixed(region: HTMLElement | null) {
+	if (!region) return;
+	for (const item of region.querySelectorAll<HTMLElement>(COLUMN_ITEM)) {
+		item.style.setProperty("--dock-fixed", `${columnSiblingsHeight(region, item)}px`);
+	}
 }
 
 /** The dock's height-variable region: a two-column question's column row
@@ -156,6 +187,7 @@ export function syncDockHeight(elements: DockHeightElements, expanded: boolean) 
 	});
 	if (budget.questionMaxHeight === null) block.style.removeProperty("--dock-max-h");
 	else block.style.setProperty("--dock-max-h", budget.scrollWholeContent ? "none" : `${budget.questionMaxHeight}px`);
+	syncColumnFixed(question);
 	viewport.style.maxHeight = `${budget.viewportMaxHeight}px`;
 	// Overflow is visible in normal layouts: keep the shell's shadow intact.
 	// The stats/model toolbar is a sibling, never inside this overflow box.

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from "react";
 import type { ViewReaderRef, NativeQuestionViewState } from "./session-view-readers";
 import { ArrowDownIcon, ChevronRightIcon, PlayIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -48,11 +48,14 @@ import {
 	ANSWER_COLUMN_FRAME,
 	ANSWER_OPTIONS_PAD,
 	CONFIDENCE_ROW_PAD,
+	LEARNER_FIELD_COLUMNS,
+	LEARNER_FIELD_STACKED,
 	QUESTION_COLUMN_PAD,
 	STACKED_AREA_PAD,
 	cloneWithImageSizes,
 	type QuestionLayout,
 } from "@/components/question-layout";
+import { DOCK_COLUMN_ATTR } from "@/components/dock-height";
 import { useQuestionLayout, type QuestionLayoutRequest } from "@/components/use-question-layout";
 import { captureReadingPosition, holdAcrossSwitch, restoreReadingPosition, revealFocused, trackReadingPosition, visibleFocused } from "@/components/dock-switch";
 
@@ -83,6 +86,18 @@ const QC_CONFIDENCE_TRACK = "relative h-4 min-w-0 flex-1";
 // so rail→"100%" is that same 12px + 8px; shorter values sit CENTERED in
 // it, splitting their spare width across both sides.
 const QC_CONFIDENCE_VALUE = "w-[4ch] shrink-0 text-center font-mono text-sm tabular-nums";
+// The learner's field (the composer twin: label row, input, Submit row) —
+// shared by the JSX and the stand-in, whose two-column question side
+// carries it the way the pending card's does.
+const QC_FIELD_BOX = "rounded-[10px] border border-border/70 bg-background/60 transition-colors focus-within:border-primary/50";
+const QC_FIELD_HEAD = "flex items-center justify-between px-2.5 pt-2 text-xs font-medium uppercase tracking-wide text-muted-foreground";
+const QC_FIELD_INPUT = "field-sizing-content lh-input max-h-48 w-full resize-none bg-transparent px-2.5 py-2 outline-none";
+const QC_FIELD_FOOT = "flex items-center justify-between gap-2 p-1";
+const QC_FIELD_HINT = "pl-1.5 text-xs text-muted-foreground";
+const QC_SUBMIT = "ml-auto h-9 rounded-[6px] px-3.5 text-sm font-medium";
+/** "Your thinking" scales with the phase: teaching invites depth, probing
+ *  stays quick. */
+const thinkingMinHeight = (teach: boolean) => (teach ? "min-h-[4.5rem]" : "min-h-10");
 
 /** The question card's label: the tool's own name for probe-phase calls. */
 export function questionCardLabel(tool: string | undefined, kind: string, questionType: string | undefined): string {
@@ -105,6 +120,8 @@ export interface QuestionCardContent {
 	context: HTMLElement | null;
 	options: HTMLElement[];
 	optionLetters?: readonly (string | undefined)[];
+	/** Asked while teaching (the taller "Your thinking"). */
+	teach?: boolean;
 }
 
 /**
@@ -113,7 +130,7 @@ export interface QuestionCardContent {
  * layout probe: the answered card's layout is then exactly the one the
  * question card had (owner: "exactly when the question card would").
  */
-export function questionCardStandIn(doc: Document, c: QuestionCardContent): { question: HTMLElement; options: HTMLElement; confidence: HTMLElement | null } {
+export function questionCardStandIn(doc: Document, c: QuestionCardContent): { question: HTMLElement; options: HTMLElement; confidence: HTMLElement | null; field: HTMLElement } {
 	const el = (tag: string, className: string, ...children: (Node | string)[]) => {
 		const node = doc.createElement(tag);
 		node.className = className;
@@ -149,7 +166,17 @@ export function questionCardStandIn(doc: Document, c: QuestionCardContent): { qu
 				el("div", QC_CONFIDENCE_TRACK),
 				el("span", QC_CONFIDENCE_VALUE, "50%")))
 		: null;
-	return { question, options, confidence };
+	// "Your thinking" (empty), as the pending card's two columns carry it.
+	const thinking = el("div", cn(pathInputClassName(false), QC_FIELD_INPUT, thinkingMinHeight(!!c.teach)));
+	thinking.dataset.empty = "true";
+	const field = el("form", LEARNER_FIELD_STACKED,
+		el("div", QC_FIELD_BOX,
+			el("div", QC_FIELD_HEAD, "YOUR THINKING", el("span", "flex size-7 shrink-0")),
+			thinking,
+			el("div", QC_FIELD_FOOT,
+				el("span", QC_FIELD_HINT, "↵ submits · ⇧↵ newline"),
+				el("button", cn("inline-flex items-center", QC_SUBMIT), "Submit answer"))));
+	return { question, options, confidence, field };
 }
 
 /**
@@ -405,6 +432,7 @@ function QuestionDockForm({
 	const questionPartRef = useRef<HTMLDivElement>(null);
 	const optionsRef = useRef<HTMLDivElement>(null);
 	const confidenceRef = useRef<HTMLDivElement>(null);
+	const fieldRef = useRef<HTMLFormElement>(null);
 
 	// Canonical QuestionData, built once per question. Quiz options are
 	// deterministically shuffled (seeded by toolCallId) so position never leaks
@@ -764,7 +792,7 @@ function QuestionDockForm({
 			if (!root || !question) return null;
 			return { root, question, options: optionsRef.current, observe: [question, optionsRef.current] };
 		},
-		parts: (live) => ({ root: live.root, question: live.question, options: live.options, confidence: confidenceRef.current }),
+		parts: (live) => ({ root: live.root, question: live.question, options: live.options, confidence: confidenceRef.current, field: fieldRef.current }),
 		onLayout,
 		onSwitch: (_, to) => {
 			const question = questionPartRef.current;
@@ -1075,39 +1103,66 @@ function QuestionDockForm({
 		</div>
 	);
 
+	// Two columns (fork, owner 2026-12-05): with options the question and
+	// "Your thinking" under it share the left column, options + confidence
+	// span the right; a text answer puts "Your answer" on the right. The
+	// first row takes any height the answer column adds, so the field rests
+	// at the column's bottom.
+	const textColumns = qd.mode === "text";
+	const gridStyle: CSSProperties | undefined = columns
+		? {
+			gridTemplateColumns: `minmax(0, 1fr) ${columns.answer}px`,
+			gridTemplateRows: textColumns ? undefined : "1fr auto",
+			gridTemplateAreas: textColumns ? '"question field"' : '"question answer" "field answer"',
+		}
+		: undefined;
+	const column = (name: "question" | "answer") => (columns ? { [DOCK_COLUMN_ATTR]: name } : {});
+
 	return (
 		<div ref={rootRef} data-testid="question-dock" data-question-layout={columns ? "columns" : "stacked"} className="relative">
 			{/* ONE subtree for both arrangements (identity is what keeps focus,
 			    the Other caret, scroll positions and an active drag across a
 			    layout switch): only classes and attributes change.
-			    STACKED: the outer box is the question area — scrolls internally
-			    if very tall, capped by the measured column (--dock-max-h; the old
-			    fixed 55dvh cut long questions short — owner round, 2026-10-05);
-			    the inner wrappers are display: contents.
-			    TWO COLUMNS (Adapt question layout): the question left, the
-			    options + confidence right, "Your thinking" full width below. The
-			    row caps at --dock-max-h; each column scrolls on its own. No
-			    divider: a shorter answer column centers its content vertically.
-			    The question track is the flexible one, so while the dock's width
-			    morphs the answer column is never clipped. */}
+			    STACKED: the row is display: contents; the scroll box is the
+			    question area — scrolls internally if very tall, capped by the
+			    measured column (--dock-max-h; the old fixed 55dvh cut long
+			    questions short — owner round, 2026-10-05); the inner wrappers are
+			    display: contents; the learner's field is the full-width row below.
+			    TWO COLUMNS (Adapt question layout): the row is the grid and the
+			    scroll box is display: contents, so the question area, the answer
+			    column and the learner's field are its items (gridStyle). Each
+			    column caps at --dock-max-h and scrolls on its own; the question
+			    area caps at that less the field under it (--dock-fixed,
+			    dock-height.ts). No divider: a shorter answer column centers its
+			    content vertically. The question track is the flexible one, so
+			    while the dock's width morphs the answer column is never clipped. */}
 			<div
 				data-dock-height-region={columns ? "" : undefined}
+				data-testid={columns ? "question-columns" : undefined}
+				className={columns ? "grid" : "contents"}
+				style={gridStyle}
+			>
+			<div
 				data-dock-scroll-area={columns ? undefined : ""}
 				data-session-find-root=""
-				data-testid={columns ? "question-columns" : undefined}
-				className={columns ? "grid" : cn("max-h-[var(--dock-max-h,55dvh)] overflow-y-auto", STACKED_AREA_PAD)}
-				style={columns ? { gridTemplateColumns: `minmax(0, 1fr) ${columns.answer}px` } : undefined}
+				className={columns ? "contents" : cn("max-h-[var(--dock-max-h,55dvh)] overflow-y-auto", STACKED_AREA_PAD)}
 			>
 				<div
 					data-dock-scroll-area={columns ? "" : undefined}
-					className={columns ? cn("max-h-[var(--dock-max-h,55dvh)] min-w-0 overflow-y-auto", QUESTION_COLUMN_PAD) : "contents"}
+					{...column("question")}
+					className={columns ? cn("min-w-0 self-start overflow-y-auto", QUESTION_COLUMN_PAD) : "contents"}
+					style={columns ? { gridArea: "question", maxHeight: "calc(var(--dock-max-h, 55dvh) - var(--dock-fixed, 0px))" } : undefined}
 				>
 					{questionPart}
 				</div>
-				<div className={columns ? cn("max-h-[var(--dock-max-h,55dvh)] min-h-0 min-w-0", ANSWER_COLUMN_FRAME) : "contents"}>
+				<div
+					{...(optionList ? column("answer") : {})}
+					className={columns && optionList ? cn("max-h-[var(--dock-max-h,55dvh)] min-h-0 min-w-0", ANSWER_COLUMN_FRAME) : "contents"}
+					style={columns && optionList ? { gridArea: "answer" } : undefined}
+				>
 					<div
-						data-dock-scroll-area={columns ? "" : undefined}
-						className={columns ? cn("flex min-h-0 flex-col overflow-y-auto", ANSWER_OPTIONS_PAD) : "contents"}
+						data-dock-scroll-area={columns && optionList ? "" : undefined}
+						className={columns && optionList ? cn("flex min-h-0 flex-col overflow-y-auto", ANSWER_OPTIONS_PAD) : "contents"}
 					>
 						{optionList}
 						{confidenceRow}
@@ -1121,7 +1176,10 @@ function QuestionDockForm({
 			    is for dumping, soon dictated; the button submits); text mode
 			    keeps "Your answer" with Enter-to-submit. */}
 			<form
-				className="border-t border-border/60 p-1.5"
+				ref={fieldRef}
+				{...column(textColumns ? "answer" : "question")}
+				className={cn(columns ? LEARNER_FIELD_COLUMNS : LEARNER_FIELD_STACKED, columns && textColumns && "self-center")}
+				style={columns ? { gridArea: "field" } : undefined}
 				onSubmit={(e) => {
 					e.preventDefault();
 					submit();
@@ -1129,9 +1187,9 @@ function QuestionDockForm({
 			>
 				<div
 					data-testid={qd.mode === "text" ? "answer-field" : "thinking-field"}
-					className="rounded-[10px] border border-border/70 bg-background/60 transition-colors focus-within:border-primary/50"
+					className={QC_FIELD_BOX}
 				>
-					<div className="flex items-center justify-between px-2.5 pt-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+					<div className={QC_FIELD_HEAD}>
 						{qd.mode === "text" ? "Your answer" : "YOUR THINKING"}
 						<AttachImageButton attachments={fieldImages} size="sm" />
 					</div>
@@ -1164,7 +1222,7 @@ function QuestionDockForm({
 								}
 							}}
 							placeholder="Type your answer…"
-							className="field-sizing-content lh-input max-h-48 min-h-10 w-full resize-none bg-transparent px-2.5 py-2 outline-none placeholder:text-muted-foreground"
+							className={cn(QC_FIELD_INPUT, "min-h-10 placeholder:text-muted-foreground")}
 						/>
 					) : (
 						<PathInput
@@ -1196,28 +1254,24 @@ function QuestionDockForm({
 								}
 							}}
 							placeholder="Why this answer? Whatever comes to mind."
-							className={cn(
-								"field-sizing-content lh-input max-h-48 w-full resize-none bg-transparent px-2.5 py-2 outline-none placeholder:text-muted-foreground/70",
-								// Phase-scaled prominence: teaching invites depth,
-								// probing stays quick.
-								phase === "teach" ? "min-h-[4.5rem]" : "min-h-10",
-							)}
+							className={cn(QC_FIELD_INPUT, "placeholder:text-muted-foreground/70", thinkingMinHeight(phase === "teach"))}
 						/>
 					)}
-					<div className="flex items-center justify-between gap-2 p-1">
-						<span aria-hidden className="pl-1.5 text-xs text-muted-foreground">
+					<div className={QC_FIELD_FOOT}>
+						<span aria-hidden className={QC_FIELD_HINT}>
 								{compactionRunning ? <>compacting session… <span className="text-destructive">please wait</span></> : "↵ submits · ⇧↵ newline"}
 						</span>
 						<Button
 							type="submit"
 							disabled={!canSubmit || compactionRunning || preparing}
-							className="ml-auto h-9 rounded-[6px] px-3.5 text-sm font-medium"
+							className={QC_SUBMIT}
 						>
 							Submit answer
 						</Button>
 					</div>
 				</div>
 			</form>
+			</div>
 		</div>
 	);
 }

@@ -46,9 +46,9 @@ import { blurAfterPointerClick } from "@/components/focus-hygiene";
 import { dockStateKey } from "@/components/dock-state-key";
 import { clearOpeningPrompt, readOpeningPromptEntry, stashOpeningPrompt, takeOpeningImages, OPENING_PROMPT_FAILURE } from "@/components/opening-prompt";
 import { forwardDockWheel, useDockHeight } from "@/components/dock-height";
-import { createDockMorph, createDockWidthMorph } from "@/components/dock-morph";
+import { DOCK_MORPH_EASING, DOCK_MORPH_MS, createDockMorph, createDockWidthMorph } from "@/components/dock-morph";
 import { useAppearance } from "@/components/settings/appearance";
-import { dockContainerMax, layoutFontKey, questionCardGeometry, rootRem, type QuestionLayout } from "@/components/question-layout";
+import { PLAN_ROOM_REM, dockContainerMax, layoutFontKey, planRoomCap, planRoomShift, questionCardGeometry, rootRem, type QuestionLayout } from "@/components/question-layout";
 import { QueuedSteersBody, type QueuedSteerLine } from "@/components/queued-steers";
 import { DictationBar, finishDictation, joinDictation, useDictation, type Dictation } from "@/components/dictation";
 import { useFieldCycle } from "@/components/field-cycle";
@@ -2811,8 +2811,14 @@ export function DockOverlay({
 	const { appearance } = useAppearance();
 	const adaptive = appearance.adaptiveQuestions && !!pending && !pluginQuestion && !unreadablePlugin;
 	// Full: the card's shell may line up with the transcript's text column
-	// (dockContainerMax: block - 1rem); a set width caps it there.
-	const containerMax = dockContainerMax(blockW, rem, appearance.transcriptMaxWidth);
+	// (dockContainerMax: block - 1rem); a set width caps it there. With a
+	// plan, the diagram keeps PLAN_ROOM_REM in the right flank (fork, owner
+	// 2026-12-05): the card widens only that far, moving left if it must.
+	const planRoom = PLAN_ROOM_REM * rem;
+	const containerMax = Math.min(
+		dockContainerMax(blockW, rem, appearance.transcriptMaxWidth),
+		plan ? planRoomCap(blockW, rem, planRoom, MARGIN_GAP) : Infinity,
+	);
 	const fontKey = layoutFontKey(appearance);
 	const geometry = questionCardGeometry(rem);
 	const DOCK_W = geometry.container;
@@ -2827,7 +2833,10 @@ export function DockOverlay({
 		? questionLayout.width + geometry.chrome
 		: null;
 	const dockW = Math.min(adaptedW ?? DOCK_W, blockW || Infinity);
-	const flankW = Math.round(blockW / 2 - dockW / 2 - 2 * MARGIN_GAP);
+	// Only a widened card moves; the default width keeps today's centered
+	// dock (a narrow window fades the diagram as before).
+	const dockShift = plan && adaptedW ? planRoomShift(blockW, dockW, rem, planRoom, MARGIN_GAP) : 0;
+	const flankW = Math.round(blockW / 2 - dockW / 2 - 2 * MARGIN_GAP + dockShift);
 	const dockRef = useRef<HTMLDivElement>(null);
 	const widthMorphRef = useRef<ReturnType<typeof createDockWidthMorph> | null>(null);
 	if (!widthMorphRef.current) widthMorphRef.current = createDockWidthMorph();
@@ -3059,7 +3068,23 @@ export function DockOverlay({
 		<div className={`pointer-events-none absolute inset-x-0 bottom-0${phoneSheet ? " lh-dock-sheet" : ""}`} style={{ right: sbInset }}>
 			<div className="lh-dock-fade h-24 bg-gradient-to-t from-background via-background/85 to-transparent" />
 			<div ref={blockRef} className="relative bg-background pb-5">
-				<div ref={dockRef} data-dock-width={adaptedW ?? undefined} className={DOCK} style={adaptedW ? { maxWidth: adaptedW } : undefined}>
+				<div
+					ref={dockRef}
+					data-dock-width={adaptedW ?? undefined}
+					data-dock-shift={dockShift || undefined}
+					className={DOCK}
+					style={{
+						...(adaptedW ? { maxWidth: adaptedW } : {}),
+						// A pending native question places the container by an
+						// explicit left margin (centered less the plan room's
+						// shift), so moving left eases with the width morph.
+						...(adaptive ? {
+							marginLeft: `calc(50% - min(${adaptedW ?? DOCK_W}px, 100%) / 2 - ${dockShift}px)`,
+							marginRight: "auto",
+							transition: `margin-left ${DOCK_MORPH_MS}ms ${DOCK_MORPH_EASING}`,
+						} : {}),
+					}}
+				>
 					<div ref={viewportRef} data-dock-viewport="" className="pointer-events-auto">
 					<div ref={bodyRef}>
 					{setupCta}
@@ -3214,7 +3239,7 @@ export function DockOverlay({
 						type="button"
 						data-testid="plan-marginalia"
 						onClick={onOpenPlan}
-						style={{ left: `calc(50% + ${dockW / 2 + MARGIN_GAP}px)` }}
+						style={{ left: `calc(50% + ${dockW / 2 - dockShift + MARGIN_GAP}px)` }}
 						className={`absolute bottom-5 right-4 top-0 cursor-pointer transition-[filter,opacity] duration-300 ease-out ${
 							expanded && flankW >= MARGIN_MIN_W
 								? "pointer-events-auto opacity-100 blur-0"

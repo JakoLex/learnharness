@@ -2,6 +2,9 @@
  * animations are deliberately outside this controller's ownership. */
 const DURATION = 120;
 const EASING = "cubic-bezier(0.2, 0.8, 0.2, 1)";
+/** The dock morphs' timing, for CSS transitions that move with them. */
+export const DOCK_MORPH_MS = DURATION;
+export const DOCK_MORPH_EASING = EASING;
 const EPSILON = 1;
 
 /** An important inline height overrides WAAPI without cancelling it. Measuring

@@ -35,7 +35,8 @@ Object.assign(globalThis, {
 // dock import would select the hook's SSR effect before this setup ever runs.
 const { QuestionDock } = await import("../components/question-dock.tsx");
 const { PracticeDock } = await import("../components/practice-dock.tsx");
-const { dockHeightBudget, minContentHeight, regionChrome, syncDockHeight, useDockHeight, forwardDockWheel } = await import("../components/dock-height.ts");
+const dockHeightModule = await import("../components/dock-height.ts");
+const { dockHeightBudget, minContentHeight, regionChrome, syncDockHeight, useDockHeight, forwardDockWheel } = dockHeightModule;
 
 const normal = {
 	columnHeight: 700, outsideHeight: 60, beforeShellHeight: 0,
@@ -85,6 +86,38 @@ describe("dockHeightBudget — whole dock, not just its question", () => {
 		// A positive cap that cannot hold the chrome scrolls the whole content.
 		assert.equal(dockHeightBudget({ ...normal, columnHeight: 306 + 37.5, questionPaddingHeight: 12 + 37.5 }).scrollWholeContent, true);
 		assert.equal(dockHeightBudget({ ...normal, columnHeight: 307 + 37.5, questionPaddingHeight: 12 + 37.5 }).scrollWholeContent, false);
+	});
+	it("two-column grid items: a column's other items are its scroller's chrome, and set its --dock-fixed", () => {
+		// The fork's grid (owner 2026-12-05): the question area and the
+		// learner's field share the left column, the answer column spans.
+		const region = document.createElement("div");
+		region.setAttribute("data-dock-height-region", "");
+		const box = document.createElement("div"); // display: contents in the dock
+		const question = document.createElement("div");
+		question.setAttribute("data-dock-scroll-area", "");
+		question.setAttribute("data-dock-column", "question");
+		const answer = document.createElement("div");
+		answer.setAttribute("data-dock-column", "answer");
+		const options = document.createElement("div");
+		options.setAttribute("data-dock-scroll-area", "");
+		answer.append(options);
+		box.append(question, answer);
+		const field = document.createElement("form");
+		field.setAttribute("data-dock-column", "question");
+		Object.defineProperty(field, "getBoundingClientRect", { value: () => ({ height: 140 }) });
+		Object.defineProperty(answer, "getBoundingClientRect", { value: () => ({ height: 400 }) });
+		Object.defineProperty(question, "getBoundingClientRect", { value: () => ({ height: 300 }) });
+		region.append(box, field);
+		// Left: the scroller's padding + the field under it; the answer column
+		// beside it is not chrome (it is another column).
+		assert.equal(regionChrome(region), 12 + 140);
+		const { syncColumnFixed } = dockHeightModule;
+		syncColumnFixed(region);
+		assert.equal(question.style.getPropertyValue("--dock-fixed"), "140px");
+		assert.equal(field.style.getPropertyValue("--dock-fixed"), "300px", "the field's column holds the question area");
+		assert.equal(answer.style.getPropertyValue("--dock-fixed"), "0px");
+		field.remove();
+		assert.equal(regionChrome(region), 12);
 	});
 	it("a clipped scroll area must keep about three lines, or the whole content scrolls", () => {
 		// normal: question 600 tall, chrome 12; three 24px lines = 72.
