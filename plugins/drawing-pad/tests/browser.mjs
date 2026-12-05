@@ -1022,6 +1022,16 @@ try {
   await call("dispose"); assert.equal(await page.$("#pad"), null);
   await page.reload({ waitUntil: "networkidle0" }); await page.waitForFunction(() => window.fixtureReady); await open(); assert.equal(await ink(), 0);
   group("disable/reload cleanup, no persistent drafts, no forbidden requests or page errors");
+
+  // Safari has no CanvasRenderingContext2D.isContextLost. Preparing a sheet and
+  // drawing must not depend on it.
+  await page.evaluateOnNewDocument(() => { delete CanvasRenderingContext2D.prototype.isContextLost; });
+  await page.reload({ waitUntil: "networkidle0" }); await page.waitForFunction(() => window.fixtureReady);
+  assert.equal(await run(() => "isContextLost" in CanvasRenderingContext2D.prototype), false);
+  await open(); assert.equal(await ink(), 0); await stroke(); assert.ok(await ink() > 0, "a stroke paints without isContextLost");
+  await button("Undo"); assert.equal(await ink(), 0);
+  assert.deepEqual(await run(() => window.fixture.errors), []); assert.deepEqual(errors, []);
+  group("Safari without isContextLost: the sheet prepares, ink paints and Undo repaints");
   fs.writeFileSync(path.join(evidence, "results.json"), JSON.stringify({ groups, errors, denied, requests }, null, 2));
   console.log(`Drawing Pad browser proof: ${groups.length} groups; evidence ${evidence}`);
   }
