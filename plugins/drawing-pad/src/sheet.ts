@@ -272,6 +272,12 @@ export function mountSheet(container: HTMLElement, ctx: PluginFrontendContext, s
   canvas.addEventListener("pointermove", move, { signal });
   for (const name of ["pointerup", "pointercancel", "lostpointercapture"] as const) canvas.addEventListener(name, finish, { signal });
   canvas.addEventListener("contextmenu", event => event.preventDefault(), { signal });
+  // Backs up the CSS: never start a text selection inside Draw (toolbar labels included).
+  root.addEventListener("selectstart", event => event.preventDefault(), { signal });
+  // iPadOS starts its long-press gesture (loupe, text selection, callout) from touch
+  // events, also for a resting Pencil, and then picks the nearest text even outside
+  // Draw. Ink uses pointer events only, so the sheet's touches have no default.
+  canvas.addEventListener("touchstart", event => event.preventDefault(), { signal, passive: false });
   viewport.addEventListener("wheel", event => event.preventDefault(), { signal, passive: false });
   const changed = (reason: PublishReason) => {
     if (disposed) return;

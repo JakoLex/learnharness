@@ -1032,6 +1032,21 @@ try {
   await button("Undo"); assert.equal(await ink(), 0);
   assert.deepEqual(await run(() => window.fixture.errors), []); assert.deepEqual(errors, []);
   group("Safari without isContextLost: the sheet prepares, ink paints and Undo repaints");
+
+  // Safari froze after selecting the "Clear" label: nothing inside Draw is selectable.
+  const css = fs.readFileSync(path.join(root, "src/styles.css"), "utf8").match(/\.drawing-pad-root \{[^}]*\}/)?.[0] ?? "";
+  for (const rule of ["-webkit-user-select: none", " user-select: none", "-webkit-touch-callout: none"]) assert.ok(css.includes(rule), `root CSS has ${rule.trim()}`);
+  assert.deepEqual(await run(() => {
+    const clearButton = [...document.querySelectorAll(".drawing-pad-tools button")].find(button => (button.getAttribute("aria-label") ?? button.textContent) === "Clear");
+    const label = [...clearButton.childNodes].find(node => node.nodeType === 3) ?? clearButton;
+    const event = new Event("selectstart", { bubbles: true, cancelable: true }); label.dispatchEvent(event);
+    const touch = new Event("touchstart", { bubbles: true, cancelable: true }); document.querySelector(".drawing-pad-ink").dispatchEvent(touch);
+    return { canceled: event.defaultPrevented, touchCanceled: touch.defaultPrevented,
+      styles: [clearButton, document.querySelector(".drawing-pad-ink"), document.querySelector(".drawing-pad-status")].map(element => getComputedStyle(element).userSelect) };
+  }), { canceled: true, touchCanceled: true, styles: ["none", "none", "none"] });
+  await stroke(); assert.ok(await ink() > 0, "pointer ink still paints"); await button("Undo"); assert.equal(await ink(), 0);
+  assert.deepEqual(await run(() => window.fixture.errors), []); assert.deepEqual(errors, []);
+  group("no text selection in Draw: prefixed CSS on the root, selectstart canceled on the Clear label, sheet touches have no long-press default");
   fs.writeFileSync(path.join(evidence, "results.json"), JSON.stringify({ groups, errors, denied, requests }, null, 2));
   console.log(`Drawing Pad browser proof: ${groups.length} groups; evidence ${evidence}`);
   }

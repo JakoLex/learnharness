@@ -1,6 +1,9 @@
 .drawing-pad-root {
   position: absolute; inset: 0;
   overflow: hidden; background: var(--background); color: var(--foreground);
+  /* No text selection or long-press callout anywhere in Draw. Safari needs the
+     prefixed forms; a selected "Clear" label froze the page there. */
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
 .drawing-pad-tools {
   position: absolute; top: 0; left: 0; z-index: 1;
