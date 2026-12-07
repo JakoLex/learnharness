@@ -88,7 +88,8 @@ export interface LhMarkerMessage {
 		| "problem-dismissed"
 		| "compaction"
 		| "side-question"
-		| "side-question-told";
+		| "side-question-told"
+		| "reply-nudge";
 	/** The model-facing text ("" for plan blocks — UI-only). */
 	content: string;
 	display: boolean;
@@ -402,6 +403,22 @@ export function newTeachContinueMessage(): LhMarkerMessage {
 		customType: "teach-continue",
 		content: TEACH_CONTINUE_TEXT,
 		display: true,
+		details: {},
+		timestamp: Date.now(),
+	};
+}
+
+/** The visible-reply nudge (fork): the harness's hidden
+ *  note when a teaching/practice turn after a learner answer ended with
+ *  neither visible text nor a tool call (agent/visible-reply-guard.ts).
+ *  Model-facing only — display:false and the view projects nothing. */
+export function newReplyNudgeMarker(text: string): LhMarkerMessage {
+	return {
+		id: newMessageId(),
+		role: "custom",
+		customType: "reply-nudge",
+		content: text,
+		display: false,
 		details: {},
 		timestamp: Date.now(),
 	};
@@ -1064,7 +1081,7 @@ export function nativeInputCause(message: AgentMessage, history: readonly AgentM
 	if (message.role === "user") return "learner";
 	if (message.role === "system" || message.role === "assistant") return "neutral";
 	if (message.role === "custom") {
-		if (["probe-handoff", "subagent-steer", "subagent-abort"].includes(message.customType)) return "automatic";
+		if (["probe-handoff", "subagent-steer", "subagent-abort", "reply-nudge"].includes(message.customType)) return "automatic";
 		if (["practice-thinking", "plugin-problem-submission", "practice-next", "teach-continue"].includes(message.customType)) return "learner";
 		return ["graph-context", "plan-block", "problem-dismissed", "compaction", "side-question", "side-question-told"].includes(message.customType) ? "neutral" : "unrecognizable";
 	}

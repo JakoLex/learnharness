@@ -21,6 +21,9 @@ import { healToolRecord, withArgumentHeal } from "./tools/heal.ts";
 import { sendToUserApplies, sendToUserTool } from "./tools/send-to-user.ts";
 import { BOOK_CITATION_RULE } from "./tools/books.ts";
 import { makeNarrationGuard, narrationGuardApplies, SEND_TO_USER_DELIVERY_RULE } from "./narration-guard.ts";
+import { makeVisibleReplyGuard, visibleReplyGuardApplies } from "./visible-reply-guard.ts";
+import { isSubscriptionProvider } from "./subscription-connections.ts";
+import { CLAUDE_CODE_PROVIDER } from "../core/contracts/claude-code.ts";
 import { createReadTool, readTool } from "./tools/read.ts";
 import { quizInputObject, quizInputProblems } from "../core/question-core.ts";
 import { QUESTION_TOOLS, TOGGLEABLE_TOOLS, type EnabledTools } from "../core/pending.ts";
@@ -278,6 +281,14 @@ function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: Agent
 		? new PluginQuestionLedger(contributions.questionTypes, opts.chatId, nodeExists) : undefined;
 	const problemTools = kind === "practice" && practice && opts.chatId
 		? pluginProblemTools(contributions?.problemTypes ?? [], opts.chatId, practice.gate, practice.graphNodes) : [];
+	// Fork (owner, 2026-12-06): a visible reaction after every learner answer
+	// (teaching + practice; probing stays silent). Plugin question/problem
+	// tools advance the session like the built-in ones.
+	// CLI/subscription bridges (Claude Code, ChatGPT, Copilot, Grok) pre-commit a whole response's
+	// calls in the CLI; blocking one there would break their queued-call protocol.
+	const replyGuard = visibleReplyGuardApplies(kind, opts.tools !== undefined) && !isSubscriptionProvider(engine.model.provider) && engine.model.provider !== CLAUDE_CODE_PROVIDER
+		? makeVisibleReplyGuard(kind, () => [...(questionLedger?.tools ?? []).map((tool) => tool.name), ...problemTools.map((tool) => tool.name)])
+		: undefined;
 	// Never replace the builtin prompt or tools, or mutate an already-running Agent.
 	const systemPrompt = contributions?.instructions.length
 		? [builtinPrompt, ...contributions.instructions].join("\n\n---\n\n")
@@ -302,11 +313,13 @@ function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: Agent
 		...(providerEvents ? { onProviderStreamEvent: providerEvents } : {}),
 		// Both policies share the SDK hook: preserve delivered-prose tracking
 		// and exact plugin occurrence binding rather than overwriting either.
-		...(questionLedger || narrationHooks ? {
+		...(questionLedger || narrationHooks || replyGuard ? {
 			...narrationHooks,
 			beforeToolCall: async (context: import("@earendil-works/pi-agent-core").BeforeToolCallContext) => {
 				const guarded = await narrationHooks?.beforeToolCall?.(context);
 				if (guarded?.block) return guarded;
+				const unanswered = await replyGuard?.beforeToolCall(context);
+				if (unanswered?.block) return unanswered;
 				questionLedger?.validatedCall(context);
 				return undefined;
 			},
@@ -316,7 +329,18 @@ function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: Agent
 		// exits BEFORE the steering poll — the parked-marker stranding our
 		// Wave C registerLiveAgent-before-runPiTurn design depends on.
 		// undefined preserves normal scheduling (the old boolean false).
-		finishTurn: (turn) => (turn.toolResults.some(result => questionLedger?.isAcknowledgment(result) || (kind === "practice" && isPluginProblemPoseAcknowledgment(result))) || stopper(turn) ? { action: "end" } : undefined),
+		finishTurn: (turn) => {
+			if (turn.toolResults.some(result => questionLedger?.isAcknowledgment(result) || (kind === "practice" && isPluginProblemPoseAcknowledgment(result))) || stopper(turn)) return { action: "end" };
+			// Fork (owner, 2026-12-06): a turn after a learner answer that ended with
+			// neither visible text nor a tool call gets one hidden nudge (the
+			// reply-nudge marker rides the steering queue and persists with the turn).
+			const nudge = replyGuard?.nudgeAfter(turn);
+			if (nudge) {
+				agent.steer(nudge as AgentMessage);
+				return { action: "continue" };
+			}
+			return undefined;
+		},
 		// Wave C (2026-09-26, owner correction same day): markers handed to a
 		// live run drain from pi's STEERING queue — the lesson loop is one
 		// continuous teach→quiz→teach run, so delivery must inject at turn

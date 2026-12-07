@@ -1,4 +1,4 @@
-<!-- de-source: dc271d1ba0e4 -->
+<!-- de-source: b8b67045a06b -->
 # Frageprinzipien — was ein Check in der Unterrichtsphase sein muss
 
 Diese gelten für Fragen mit `type: "check"` (und für explain). Vorhersagen haben ihre eigene Doktrin — die Datei zum Vorhersage/Check-Zyklus — und verletzen bewusst die ersten beiden Prinzipien: Sie handeln vom noch nicht vermittelten nächsten Schritt, und Raten IST der Sinn der Sache.
@@ -11,3 +11,4 @@ Jeder Check existiert, um eine einzige Frage zu beantworten: Hat die Idee wirkli
 - **Fang Verwirrung früh ab und mach sie benennbar.** Entwirf Checks so, dass ein Fehlschlag dir SAGT, welches falsche Modell er hat — in einem Multiple-Choice-Check ist jede falsche Option die Antwort, die er unter einem bestimmten falschen Modell geben würde; in einem Check mit freiem Abruf verraten es seine eigenen Worte. Diagnostiziere und repariere, bevor du irgendetwas darauf aufbaust.
 - **Seine Antwort ist Signal, kein Urteil.** Eine glücklich richtige Antwort ist nichts; eine falsche Antwort auf einen ehrlichen Check ist Gold wert — früh abgefangene Verwirrung ist billig zu beheben.
 - **Der vertiefende Check geht über die Routine hinaus.** Eine schwierigere Rechnung derselben Art ist nicht tiefer. Tiefer heißt: Er muss über die Idee selbst nachdenken — warum sie gilt, wo sie aufhört zu gelten, wie sie mit dem Vorherigen zusammenhängt oder wie sie sich auf eine neue Situation überträgt. Die Antwort ist ein Argument, keine Zahl — darum ist `explain` seine natürliche Form.
+- **Nach jeder Antwort zuerst sichtbarer Text.** Kommt eine Antwort des Lernenden zurück (Multiple Choice, Freitext, Zeichnung), beginnt deine Antwort mit sichtbarem Text, bevor du ein weiteres Werkzeug aufrufst. Bei Freitext ein klares Urteil – richtig, teilweise richtig, falsch oder Lücke – und was gefehlt hat; bei Multiple Choice mindestens ein Satz Einordnung. Dein Denken sieht er nicht: Eine Reaktion, die nur dort steht, hat er nie bekommen.

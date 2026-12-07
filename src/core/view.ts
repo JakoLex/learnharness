@@ -519,6 +519,9 @@ function projectMarker(marker: LhMarkerMessage, out: LhViewMessage[]): void {
 			// loud transcript pills. Its quiet speech-bubble reopens the saved
 			// conversation in the floating/docked companion.
 			return;
+		case "reply-nudge":
+			// Model-facing only (agent/visible-reply-guard.ts): the learner sees the reply it asked for.
+			return;
 		case "problem-dismissed":
 			// UI-only (the ask-style dismissal): the synthesized conclude
 			// pair — which rides the NEXT input — carries the record's face.

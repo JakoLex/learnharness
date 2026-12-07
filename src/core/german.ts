@@ -75,6 +75,18 @@ const HARNESS_EXACT: ReadonlyArray<readonly [string, string]> = [
 	],
 	// agent/tools/send-to-user.ts result
 	["Message received for display.", "Nachricht zur Anzeige empfangen."],
+	// agent/visible-reply-guard.ts VISIBLE_REPLY_BLOCK_REASON (tool error result)
+	[
+		"His last answer has no visible reaction from you yet. First write, as normal text (not only in your thinking), how you judge it — " +
+			"for free recall: right, partly right, wrong, or a gap, and what was missing. Then call the tool again.",
+		"Seine letzte Antwort hat noch keine sichtbare Reaktion von dir. Schreib zuerst als normalen Text (nicht nur im Denken), wie du sie beurteilst – " +
+			"bei Freitext: richtig, teilweise richtig, falsch oder Lücke, und was fehlte. Ruf danach das Werkzeug erneut auf.",
+	],
+	// agent/visible-reply-guard.ts VISIBLE_REPLY_NUDGE_TEXT (reply-nudge marker)
+	[
+		"[LH] Your reply contained no visible text. The learner does not see your thinking. Write him your reaction to his last input now.",
+		"[LH] Deine Antwort enthielt keinen sichtbaren Text. Der Lernende sieht dein Denken nicht. Schreib ihm jetzt deine Reaktion auf seine letzte Eingabe.",
+	],
 	// agent/narration-guard.ts NARRATION_BLOCK_REASON
 	[
 		"This response contains narration but no delivered learner-facing prose. Write the explanation or commentary the learner needs through `send_to_user`, then retry this question. Deliver learner-facing content, not internal reasoning.",
