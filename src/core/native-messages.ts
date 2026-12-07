@@ -51,7 +51,7 @@ import { compactAnswerForModel, type QuestionAnswerData } from "./question-core.
 import { activeCompactionOf, keptIndexFor } from "./compaction.ts";
 import { parseQuestionInput } from "./tool-parts.ts";
 import { expandCitationsForModel } from "./citations.ts";
-import { germanMarkerContent, germanText, germanToolResultText } from "./german.ts";
+import { DRAWING_ANSWER_TEXT, DRAWING_ANSWER_TEXT_DE, germanMarkerContent, germanText, germanToolResultText } from "./german.ts";
 import type { TutorLanguage } from "./tutor-language.ts";
 import { readPluginQuestionMessageAnnotation, readPluginQuestionAnswer, readPluginQuestionCancellation, samePluginQuestionOccurrence, type PluginQuestionAnnotationRead, type PluginQuestionOccurrence, type PluginQuestionOccurrenceMap, type PluginQuestionSnapshot } from "./plugin-questions.ts";
 
@@ -694,7 +694,13 @@ function sideQuestionImages(details: unknown): ImageContent[] {
 function germanCitationBlock(message: Message): Message {
 	const swap = (text: string) => {
 		const at = text.lastIndexOf("\n\n<tutor_citations>\n");
-		return at < 0 ? text : text.slice(0, at) + germanText(text.slice(at));
+		const own = at < 0 ? text : text.slice(0, at);
+		// The Drawing Pad's fixed stand-in for "only a drawing" is not the
+		// learner's wording; everything else he wrote stays as written.
+		// (A practice submission reads "<label>:\n<his text>".)
+		const head = own === DRAWING_ANSWER_TEXT ? DRAWING_ANSWER_TEXT_DE
+			: own.endsWith(`\n${DRAWING_ANSWER_TEXT}`) ? own.slice(0, -DRAWING_ANSWER_TEXT.length) + DRAWING_ANSWER_TEXT_DE : own;
+		return at < 0 ? head : head + germanText(text.slice(at));
 	};
 	if (typeof message.content === "string") return { ...message, content: swap(message.content) } as Message;
 	return { ...message, content: message.content.map((part) => (part.type === "text" ? { ...part, text: swap(part.text) } : part)) } as Message;

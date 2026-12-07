@@ -1,7 +1,7 @@
 # UI Showcase
 
 A runnable **Community developer gallery**, not a Core plugin. This frontend-only
-LearnHarness plugin demonstrates **all 15 public `ctx.ui` methods** across **12 families**
+LearnHarness plugin demonstrates **15 of the 16 public `ctx.ui` methods** (`mountAnswerControls` needs a session page with an open input card; see Drawing Pad) across **12 families**
 in one scrollable, host-themed view, including page-body and explicit native-target
 surfaces. It has no backend, runtime dependencies, storage, workers or model generation.
 

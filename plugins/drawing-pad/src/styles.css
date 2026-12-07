@@ -33,3 +33,6 @@
 .drawing-pad-reference-mark[data-multiple="true"] { border-radius: 2px; }
 .drawing-pad-reference-description { font-size: 11px; color: var(--muted-foreground); }
 .drawing-pad-reference-extra { border-style: dashed; color: var(--muted-foreground); }
+/* Step C: the open card's answer bar (host widget), over the sheet's bottom edge. */
+.drawing-pad-answer { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; pointer-events: none; }
+.drawing-pad-answer > * { pointer-events: auto; }

@@ -42,6 +42,7 @@ import {
 	type Phase3,
 } from "@/src/core";
 import type { PrepareBuiltinSubmission } from "./plugin-submission-adapters";
+import { usePublishAnswerController, type AnswerControllerSnapshot } from "./answer-controller";
 import { AttachImageButton, ImageTray, useImageAttachments } from "@/components/image-attachments";
 import { CONFIDENCE_COLORS, confidenceRailStyle } from "@/components/confidence-rail";
 import {
@@ -334,6 +335,7 @@ export function QuestionDock({
 					cardActions={cardActions}
 					layoutRequest={layoutRequest}
 					onLayout={onLayout}
+					publishAnswer={!reveal}
 				/>
 			</div>
 		</>
@@ -430,7 +432,12 @@ function QuestionDockForm({
 	layoutRequest,
 	onLayout,
 	cardActions,
-}: Omit<QuestionDockProps, "expanded" | "onExpand" | "reveal">) {
+	publishAnswer = true,
+}: Omit<QuestionDockProps, "expanded" | "onExpand" | "reveal"> & {
+	/** Fork (Drawing Pad step C): offer this card's answer to an open pad.
+	 *  False while a teach check still waits behind its reveal. */
+	publishAnswer?: boolean;
+}) {
 	const kind = toolQuestionKind(toolName);
 	const controller = useOptionalInteractionLayers();
 	const rootRef = useRef<HTMLDivElement>(null);
@@ -575,10 +582,23 @@ function QuestionDockForm({
 	}, [viewReader, qd, kind]);
 	const viewPresentationKey = JSON.stringify({ ...toClientQuestion(qd), questionType: qd.questionType });
 	useLayoutEffect(() => { viewReader?.changed?.(); }, [viewReader, sel, other, text, thinking, confIdx, viewPresentationKey]);
+	/* Fork (Drawing Pad step C): the same submit, also from a pad's answer
+	 * bar. The pad covers this card, so the bar's own element counts as the
+	 * current interaction scope too. Resolves true once accepted. */
+	const submitFrom = (scope: HTMLElement | null): Promise<boolean> => {
+		if (!canSubmit || compactionRunning || preparing) return Promise.resolve(false);
+		if (onPrepareSubmission) {
+			const eligible = () => isInteractionScopeEligible(rootRef.current, controller) || (!!scope && isInteractionScopeEligible(scope, controller));
+			return Promise.resolve(onPrepareSubmission({ question: qd, isCurrent: () => mounted.current && currentQuestion.current === qd && eligible(), capture: captureRequest, captureImages: fieldImages.read }))
+				.then((accepted) => accepted === true);
+		}
+		if (!isDictationActive()) return Promise.resolve(doSubmit());
+		return finishDictation().then(doSubmit);
+	};
 	const submit = () => {
 		if (!canSubmit || compactionRunning || preparing) return;
 		if (onPrepareSubmission) {
-			onPrepareSubmission({ question: qd, isCurrent: () => mounted.current && currentQuestion.current === qd && isInteractionScopeEligible(rootRef.current, controller), capture: captureRequest, captureImages: fieldImages.read });
+			void submitFrom(null);
 			return;
 		}
 		/* FINISH DICTATION FIRST (owner, 2026-10-01): Enter may arrive while
@@ -616,9 +636,10 @@ function QuestionDockForm({
 		});
 		return req;
 	};
-	const doSubmit = () => {
-		if (!canSubmit) return;
+	const doSubmit = (): boolean => {
+		if (!canSubmit) return false;
 		onSubmit(buildAnswer(qd, captureRequest(), toolName));
+		return true;
 	};
 
 	/* ENTER SUBMITS FROM ANYWHERE (owner round 6, 2026-10-05): the same
@@ -629,6 +650,29 @@ function QuestionDockForm({
 	// Selecting Other never clears the thinking field — two channels, the
 	// answer and the reasoning behind it, side by side.
 	const selectOther = () => setSel(toggleOther(selectMode, sel));
+
+	// Fork (owner, 2026-12-06, Drawing Pad step C): the pad's answer bar
+	// shows and edits THIS state and sends through submitFrom.
+	const answerSnapshot: AnswerControllerSnapshot | null = publishAnswer ? {
+		id: `question:${qd.id}`,
+		kind: qd.mode === "text" ? "send" : "choice",
+		multi: qd.mode === "multi-select",
+		options: qd.mode === "text" ? [] : qd.options.map((option, index) => ({
+			letter: displayedOptionLetter(qd.optionOrder, index + 1) ?? String.fromCharCode(65 + index),
+			label: option.label,
+			selected: sel.selected.has(index),
+		})),
+		otherSelected: sel.otherSelected,
+		...(kind === "quiz" ? { dontKnow: sel.dontKnow, confidence: { index: confIdx, stops: CONFIDENCE_STOPS } } : {}),
+		canSubmit,
+		busy: !!preparing || compactionRunning,
+	} : null;
+	usePublishAnswerController(answerSnapshot, {
+		toggleOption: (index) => setSel((prev) => toggleOption(selectMode, prev, index)),
+		toggleDontKnow: () => { if (kind === "quiz") setSel((prev) => ({ ...prev, selected: new Set(), otherSelected: false, dontKnow: !prev.dontKnow })); },
+		setConfidenceIndex: (index) => { if (kind === "quiz" && index >= 0 && index < CONFIDENCE_STOPS.length) setConfIdx(index); },
+		submit: submitFrom,
+	});
 
 	/* ── The keyboard machine (shortcut wave B, owner rounds 2026-09-17) ──
 	   ↑/↓ walk EVERY answerable row in order — options first, then the

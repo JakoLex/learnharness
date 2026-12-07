@@ -73,17 +73,17 @@ export function PluginProblemDockContent(props: PluginProblemDockProps & { regis
     if (lease.current && (owner.current !== registration || ownerKey.current !== key || !mountRegistration)) { lease.current.dispose(); lease.current = null; }
     lease.current?.update(draft.submission, expanded && ready && reconciliation === "ready" && available && !failed);
   });
-  const submit = useCallback(async (readThinking?: () => string, clearThinking?: (captured: string) => void) => {
+  const submit = useCallback(async (readThinking?: () => string, clearThinking?: (captured: string) => void, scope?: HTMLElement | null): Promise<boolean> => {
     const before = current.current, handle = lease.current;
     const valid = () => {
       const now = current.current;
       return now.key === before.key && lease.current === handle && !!handle?.ready && owner.current === now.registration && ownerKey.current === now.key &&
         now.ready && now.available && now.reconciliation === "ready" && now.expanded && !now.compactionRunning && !!now.registration && !failed &&
-        now.draft.submission.status === "ready" && isInteractionScopeEligible(root.current, controller);
+        now.draft.submission.status === "ready" && (isInteractionScopeEligible(root.current, controller) || (!!scope && isInteractionScopeEligible(scope, controller)));
     };
     // Preparation blocks admission, not the attempt that just reserved it.
     // The shared runner sets props.preparing before asynchronous capture resumes.
-    if (latch.current || before.preparing || !valid()) return;
+    if (latch.current || before.preparing || !valid()) return false;
     latch.current = true; setSubmitting(true);
     let captured = "", revision = 0;
     const capture = (): Extract<ChatInput, { type: "plugin-problem-submission" }> => {
@@ -98,9 +98,11 @@ export function PluginProblemDockContent(props: PluginProblemDockProps & { regis
       }
     };
     try {
-      if (before.prepareSubmission) await before.prepareSubmission(capture, valid, accepted);
-      else { await finishDictation(); if (valid() && await before.send(capture())) accepted(); }
-    } catch { /* Invalid/cancelled preparation preserves every draft channel. */ }
+      if (before.prepareSubmission) return await before.prepareSubmission(capture, valid, accepted);
+      await finishDictation();
+      if (valid() && await before.send(capture())) { accepted(); return true; }
+      return false;
+    } catch { /* Invalid/cancelled preparation preserves every draft channel. */ return false; }
     finally { latch.current = false; setSubmitting(false); }
   }, [controller, failed]);
   const latestSubmit = useRef(submit); latestSubmit.current = submit;
@@ -128,7 +130,7 @@ export function PluginProblemDockContent(props: PluginProblemDockProps & { regis
           {unavailable && <p role="status" className="text-sm text-muted-foreground">Problem unavailable</p>}
           <div ref={editor} hidden={unavailable || failed} />
         </div>,
-        prepare: (captureThinking, clearThinking) => { void latestSubmit.current(captureThinking, clearThinking); },
+        prepare: (captureThinking, clearThinking, _images, scope) => latestSubmit.current(captureThinking, clearThinking, scope),
       }} />
   </div>;
 }

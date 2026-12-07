@@ -21,6 +21,14 @@ fence names. Do not install this build into a Community `plugins/drawing-pad/` f
   every open input card next to its submit button (`input-card` placement); there a pending drawing reads **Draw •**. **Draw (unsent)** means
   visible ink is eligible for the next learner content submission in that session.
   X/Escape closes without sending or discarding. The normal top-bar overflow applies.
+- **Answer from the pad.** While an input card is open, a bar at the bottom of the pad
+  shows that card's answer (host `mountAnswerControls`). Collapsed: the chosen answer, the
+  confidence and **Send**. Expanded: the options, **I don't know** and the confidence
+  slider. Free text, practice and custom editors: **Send** only. Pad and card share one
+  state — a choice in the pad is the card's choice — and Send uses the card's own submit,
+  so the drawing attaches as usual. The pad closes once the answer is accepted; a refused
+  Send keeps it open. No keyboard shortcut sends from the pad. A choice can be sent
+  without ink.
 - A revealed, available built-in question shows question/context/options in the host's
   actual order. A native practice problem shows its statement. Public `mountMarkdown`
   preserves the host's Markdown/math rendering. Unrevealed questions, custom question
@@ -71,8 +79,10 @@ fence names. Do not install this build into a Community `plugins/drawing-pad/` f
   strokes are retained at full precision. An untouched/fully erased sheet sends no image.
 - Drawings attach to the next learner content submission: ordinary message, practice
   thinking, built-in answer, custom-question answer, or custom-problem submission.
-  Existing text, JSON, selections, confidence, and images remain unchanged. Native
-  readiness/validation and model image capability rules still apply.
+  Existing text, JSON, selections, confidence, and images remain unchanged — except an
+  empty text answer or empty practice thinking that carries the drawing: it reads
+  **(Answer in the drawing)** (the host sends that fixed text in German to German
+  sessions). Native readiness/validation and model image capability rules still apply.
 - Teaching: acknowledged acceptance clears only the captured unchanged revision.
   Newer edits survive. Failed/refused/cancelled attempts and lost acknowledgment retain
   work. Later model failure does not restore an already consumed drawing.

@@ -1,5 +1,6 @@
 import type { PluginSurfaceTarget } from "@/src/core";
 import type { InteractionLayersController } from "./interaction-layers";
+import { createAnswerSlot, type AnswerSlot } from "./answer-controller";
 
 /** Private, live view-instance registry. Tokens carry no serializable routing data. */
 export interface SurfaceBoundary {
@@ -9,6 +10,8 @@ export interface SurfaceBoundary {
 	signal: AbortSignal;
 	controller: InteractionLayersController;
 	remembered: WeakMap<HTMLElement, HTMLElement>;
+	/** Fork (Drawing Pad step C): the open card's live answer controller. */
+	answers: AnswerSlot;
 }
 const boundaries = new WeakMap<PluginSurfaceTarget, SurfaceBoundary>();
 const currentPages = new WeakMap<Document, SurfaceBoundary>();
@@ -22,7 +25,7 @@ export function registerSurfaceBoundary(body: HTMLElement, signal: AbortSignal, 
 	const stack = Array.from(body.children).find((child): child is HTMLElement =>
 		!!HtmlElement && child instanceof HtmlElement && child.isConnected && child.hasAttribute("data-session-surface-region") &&
 		Array.from(child.children).some(mount => mount instanceof HtmlElement && mount.hasAttribute("data-session-surface-mounts")));
-	const boundary: SurfaceBoundary = { target, body, stack: stack ?? null, signal, controller, remembered: new WeakMap() };
+	const boundary: SurfaceBoundary = { target, body, stack: stack ?? null, signal, controller, remembered: new WeakMap(), answers: createAnswerSlot() };
 	if (signal.aborted) return boundary;
 	boundaries.set(target, boundary);
 	currentPages.set(body.ownerDocument, boundary);

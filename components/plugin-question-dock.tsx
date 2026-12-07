@@ -16,6 +16,7 @@ import { ownPluginQuestionKeys, composingQuestionKey, pluginQuestionKeySuppresse
 import { createQuestionEditorLease, type QuestionEditorLease } from "./plugin-question-editor";
 import { PluginQuestionPresentation, questionMountContext } from "./plugin-question-slots";
 import type { PreparePluginQuestionSubmission } from "./plugin-submission-adapters";
+import { SEND_ONLY_ACTIONS, usePublishAnswerController } from "./answer-controller";
 import { Button } from "./ui/button";
 import { AttachImageButton, ImageTray, useImageAttachments } from "./image-attachments";
 
@@ -90,15 +91,18 @@ export function PluginQuestionDockContent({ viewReader, snapshot, chatId, draft,
 		lease.current?.update(draft.answer, expanded && canonicalReady && ready && !reveal && !failed);
 	});
 
-	const submit = useCallback(async () => {
+	/* `scope` (fork, Drawing Pad step C): the pad's answer bar when the
+	 * learner sends from there; the pad covers this card. */
+	const submit = useCallback(async (scope?: HTMLElement | null): Promise<boolean> => {
 		const before = current.current;
 		const handle = lease.current;
-		if (latch.current || before.reconciliation !== "ready" || !before.ready || !before.expanded || before.reveal || !before.available || !before.registration || leaseRegistration.current !== before.registration || leaseKey.current !== keyOf(before.snapshot) || before.failed || !handle?.ready || !isInteractionScopeEligible(root.current, controller)) return;
+		const eligible = () => isInteractionScopeEligible(root.current, controller) || (!!scope && isInteractionScopeEligible(scope, controller));
+		if (latch.current || before.reconciliation !== "ready" || !before.ready || !before.expanded || before.reveal || !before.available || !before.registration || leaseRegistration.current !== before.registration || leaseKey.current !== keyOf(before.snapshot) || before.failed || !handle?.ready || !eligible()) return false;
 		latch.current = true; setSubmitting(true);
 		try {
 			const valid = () => {
 				const now = current.current;
-				return lease.current === handle && handle.ready && keyOf(now.snapshot) === keyOf(before.snapshot) && now.snapshot.questionId === before.snapshot.questionId && now.reconciliation === "ready" && now.ready && now.expanded && !now.reveal && now.available && !!now.registration && leaseRegistration.current === now.registration && leaseKey.current === keyOf(now.snapshot) && !now.failed && isInteractionScopeEligible(root.current, controller) && now.draft.answer.status === "ready";
+				return lease.current === handle && handle.ready && keyOf(now.snapshot) === keyOf(before.snapshot) && now.snapshot.questionId === before.snapshot.questionId && now.reconciliation === "ready" && now.ready && now.expanded && !now.reveal && now.available && !!now.registration && leaseRegistration.current === now.registration && leaseKey.current === keyOf(now.snapshot) && !now.failed && eligible() && now.draft.answer.status === "ready";
 			};
 			const capture = (): Extract<ChatInput, { type: "plugin-question-answer" }> => {
 				const now = current.current;
@@ -108,9 +112,10 @@ export function PluginQuestionDockContent({ viewReader, snapshot, chatId, draft,
 					...(now.snapshot.variant === "teach" && now.snapshot.input.type === "check" ? { readingThinking: now.draft.readingThinking } : {}),
 				};
 			};
-			if (prepareSubmission) await prepareSubmission(capture, valid, current.current.snapshot.showThinking ? thinkingImages.read : undefined);
-			else { await finishDictation(); if (valid()) await send(capture()); }
-		} catch { /* Failed transcript delivery must never submit a stale answer. */ }
+			if (prepareSubmission) return await prepareSubmission(capture, valid, current.current.snapshot.showThinking ? thinkingImages.read : undefined);
+			await finishDictation();
+			return valid() ? await send(capture()) : false;
+		} catch { /* Failed transcript delivery must never submit a stale answer. */ return false; }
 		finally { latch.current = false; setSubmitting(false); }
 	}, [controller, send, prepareSubmission, thinkingImages.read]);
 	const latestSubmit = useRef(submit); latestSubmit.current = submit;
@@ -151,6 +156,10 @@ export function PluginQuestionDockContent({ viewReader, snapshot, chatId, draft,
 	useEffect(() => { onMicAvailable(micAvailable); return () => onMicAvailable(false); }, [micAvailable, onMicAvailable]);
 	const unavailable = canonicalReady && (!available || !registration || failed);
 	const canSubmit = canonicalReady && ready && available && !!registration && leaseRegistration.current === registration && leaseKey.current === key && !failed && !!lease.current?.ready && draft.answer.status === "ready" && !submitting;
+	// Fork (owner, 2026-12-06, Drawing Pad step C): the pad's bar sends this
+	// card once its plugin editor is ready — Send only.
+	usePublishAnswerController(reveal ? null : { id: `plugin-question:${key}`, kind: "send", multi: false, options: [], canSubmit: canSubmit && expanded, busy: submitting },
+		{ ...SEND_ONLY_ACTIONS, submit: (scope) => latestSubmit.current(scope) });
 	return <div ref={root} data-testid="plugin-question-dock">
 		{!expanded && <QuestionDockBar toolName="explain" question={snapshot.input.question} toolLabel={snapshot.label} variant={reveal ? "reveal" : "collapsed"} onExpand={() => { void finishDictation().then(onExpand); }} />}
 		<div className={expanded ? "dock-variant" : "invisible h-0 overflow-hidden"}>

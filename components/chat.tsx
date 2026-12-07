@@ -12,6 +12,7 @@ import { submissionImages, type BuiltinSubmissionCapture, type PrepareBuiltinSub
 import { SubmittedImages } from "./submitted-images";
 import { usePageSurfaceBoundary, SurfaceRegion } from "./plugin-surfaces";
 import { findSurfaceBoundary } from "./plugin-surface-targets";
+import { AnswerSlotContext } from "./answer-controller";
 import { scheduleOpeningSubmission } from "./plugin-submission-opening";
 import { activeProblemOccurrenceOf, buildAnswer, toClientQuestion, type PluginActionContext, type PluginSubmission, type PluginSubmissionTarget, type QuestionData } from "@/src/core";
 import { validatePluginBuiltinSubmissionAnswer } from "@/src/core";
@@ -757,8 +758,8 @@ export function Chat({
 	};
 	const prepareBuiltin: PrepareBuiltinSubmission = ({ question, capture, isCurrent, captureImages }: BuiltinSubmissionCapture) => {
 		const target = builtinTarget(question), original = pending;
-		if (!target || !original || busyRef.current || compacting) return;
-		void runSubmission(target, () => {
+		if (!target || !original || busyRef.current || compacting) return Promise.resolve(false);
+		return runSubmission(target, () => {
 			const raw = capture();
 			saveQuestionDraft(original.key, { readingThinking: readingThinkingRef.current });
 			// Learner images (fork, owner 2026-12-04): the dock field's pictures
@@ -792,9 +793,9 @@ export function Chat({
 	};
 	const prepareThinking: PrepareThinkingSubmission = (capture, clear, captureImages) => {
 		const target = thinkingTarget();
-		if (!target || busyRef.current || compacting) return;
+		if (!target || busyRef.current || compacting) return Promise.resolve(false);
 		let captured = "";
-		void runSubmission(target, () => ({ type: "thinking", content: { text: captured = capture(), images: (captureImages?.() ?? []).map((image) => ({ ...image })) } }), () => !busyRef.current && JSON.stringify(activeProblemOccurrenceOf(submissionLive.current.nativeMessages)) === JSON.stringify(target.problem.occurrence), async (prepared, attempt) => {
+		return runSubmission(target, () => ({ type: "thinking", content: { text: captured = capture(), images: (captureImages?.() ?? []).map((image) => ({ ...image })) } }), () => !busyRef.current && JSON.stringify(activeProblemOccurrenceOf(submissionLive.current.nativeMessages)) === JSON.stringify(target.problem.occurrence), async (prepared, attempt) => {
 			if (prepared.type !== "thinking") return false;
 			if (!prepared.content.text.trim() && !prepared.content.images.length) throw new Error("Thinking text or images are required. Your input has been kept.");
 			attempt.deliver();
@@ -2178,129 +2179,131 @@ export function Chat({
 				    anchored to the dock block's top edge, so it rides every
 				    height morph (typing, a question growing the band, the
 				    fold) and NEVER overlaps the composer. */}
-				<DockOverlay
-					cardActions={<PluginInputCardActions readContext={cardActionContext} captureContext={captureCardActionContext} />}
-					viewReader={inputViewReader}
-					viewTargets={surfaceTarget ? { text: textTarget()!, answer: builtinTarget, thinking: thinkingTarget(), pluginQuestion: pluginQuestionTarget(), pluginProblem: pluginProblemTarget() } : undefined}
-					pending={pending}
-					onPrepareBuiltin={prepareBuiltin}
-					onBuiltinPendingInput={question => { const target = builtinTarget(question); return !!target && !!pluginManager?.hasPendingSubmissionInput(target); }}
-					onPrepareThinking={prepareThinking}
-					pendingThinkingInput={pendingThinkingInput}
-					onPreparePluginQuestion={preparePluginQuestion}
-					preparing={submissionRunner.occupied}
-					preparationStatus={<>
-						{preparationError && <p role="alert" className="px-4 py-2 text-sm text-destructive">{preparationError}</p>}
-					</>}
-					pluginQuestion={pendingPlugin}
-					pluginDraft={pendingPlugin ? pluginQuestionDraft(pendingPlugin) : undefined}
-					pluginAvailable={!!pendingPlugin && pluginQuestionAvailability?.questionId === pendingPlugin.questionId && pluginQuestionAvailability.status === "available"}
-					pluginReady={!busy && !compacting && reconciliation === "ready"}
-					onPluginMicAvailable={setPluginMicAvailable}
-					onPluginSend={send}
-					onPluginDismiss={() => pendingPlugin ? dismissPluginQuestion(pendingPlugin.occurrence, pendingPlugin.questionId) : unreadablePlugin ? dismissPluginQuestion(unreadablePlugin.occurrence, unreadablePlugin.annotation.status === "unreadable" ? unreadablePlugin.annotation.identity?.questionId : undefined) : Promise.resolve()}
-					unreadablePlugin={!!unreadablePlugin}
-					unavailableOccurrence={unreadablePlugin?.occurrence}
-					reconciliation={reconciliation}
-					onRetrySync={() => { void reconcile(); }}
-					initialQuestionDraft={pending ? questionDraft(pending.key)?.form : undefined}
-					onSaveQuestionDraft={(form) => { if (pending) saveQuestionDraft(pending.key, { form }); }}
-					workingRef={workingRef}
-					practice={activeProblem}
-					pluginPractice={activeProblem?.pluginProblem && activeProblemOccurrence ? {
-						snapshot: activeProblem.pluginProblem, occurrence: activeProblemOccurrence, chatId, draft: pluginProblemDraft(activeProblem.pluginProblem),
-						available: pluginProblemAvailability?.problemId === activeProblem.pluginProblem.problemId && pluginProblemAvailability.status === "available",
-						ready: !busy && !compacting && reconciliation === "ready", reconciliation: activeProblemOf(canonicalMessages)?.pluginProblem?.problemId === activeProblem.pluginProblem.problemId ? reconciliation : "syncing",
-						prepareSubmission: preparePluginProblem, send, preparing: submissionRunner.occupied, compactionRunning: compacting, onEscape: dictation.cancel,
-					} : undefined}
-					compactionRunning={compacting}
-					onSubmitThinking={submitThinking}
-					chatId={chatId}
-					onModelChange={recordSelectedModel}
-					plan={hasPlan ? <PlanMarginalia messages={messages} /> : undefined}
-					onOpenPlan={() => setPlanOpen(true)}
-					requiresReveal={requiresReveal}
-					readingThinking={readingThinkingSeed.value}
-					readingThinkingRevision={readingThinkingSeed.revision}
-					readingThinkingImages={readingThinkingImages}
-					onReadingThinking={(value) => { applyReadingThinking(value); if (pendingPlugin) pluginQuestionDraft(pendingPlugin).readingThinking = value; }}
-					onAskTutor={askTutorAvailable ? askTutor : undefined}
-					phase={phases.at(-1) ?? "probe"}
-					turns={turns}
-					contextTokens={contextTokens}
-					cliContextWindow={cliContextWindowOf(nativeMessages)}
-					pricing={pricing}
-					nativeMessages={nativeMessages}
-					createdAt={createdAt}
-					onReserve={setDockReserve}
-					dictationSlot={<DictationBar dictation={dictation} disabled={pluginOwnsDock && !pluginMicAvailable} />}
-					dictationCancel={dictation.cancel}
-					queuedSteers={visibleQueuedSteers(steerQueue, nativeMessages)}
-					setupCta={
-						zeroKeys ? (
-							<ZeroKeysPill onOpen={() => setSetupOpen(true)} />
-						) : (
-							!configured && (
-								<div className="pointer-events-auto mb-2 flex justify-center">
-									<button
-										type="button"
-										data-testid="setup-cta"
-										onClick={() => setSetupOpen(true)}
-										className="rounded-sm border border-border bg-card px-3 py-1.5 font-ui text-xs text-foreground transition-colors hover:border-muted-foreground/50 hover:bg-accent cursor-pointer"
-									>
-										Set up your models
-									</button>
-								</div>
+				<AnswerSlotContext.Provider value={surfaceTarget ? findSurfaceBoundary(surfaceTarget)?.answers ?? null : null}>
+					<DockOverlay
+						cardActions={<PluginInputCardActions readContext={cardActionContext} captureContext={captureCardActionContext} />}
+						viewReader={inputViewReader}
+						viewTargets={surfaceTarget ? { text: textTarget()!, answer: builtinTarget, thinking: thinkingTarget(), pluginQuestion: pluginQuestionTarget(), pluginProblem: pluginProblemTarget() } : undefined}
+						pending={pending}
+						onPrepareBuiltin={prepareBuiltin}
+						onBuiltinPendingInput={question => { const target = builtinTarget(question); return !!target && !!pluginManager?.hasPendingSubmissionInput(target); }}
+						onPrepareThinking={prepareThinking}
+						pendingThinkingInput={pendingThinkingInput}
+						onPreparePluginQuestion={preparePluginQuestion}
+						preparing={submissionRunner.occupied}
+						preparationStatus={<>
+							{preparationError && <p role="alert" className="px-4 py-2 text-sm text-destructive">{preparationError}</p>}
+						</>}
+						pluginQuestion={pendingPlugin}
+						pluginDraft={pendingPlugin ? pluginQuestionDraft(pendingPlugin) : undefined}
+						pluginAvailable={!!pendingPlugin && pluginQuestionAvailability?.questionId === pendingPlugin.questionId && pluginQuestionAvailability.status === "available"}
+						pluginReady={!busy && !compacting && reconciliation === "ready"}
+						onPluginMicAvailable={setPluginMicAvailable}
+						onPluginSend={send}
+						onPluginDismiss={() => pendingPlugin ? dismissPluginQuestion(pendingPlugin.occurrence, pendingPlugin.questionId) : unreadablePlugin ? dismissPluginQuestion(unreadablePlugin.occurrence, unreadablePlugin.annotation.status === "unreadable" ? unreadablePlugin.annotation.identity?.questionId : undefined) : Promise.resolve()}
+						unreadablePlugin={!!unreadablePlugin}
+						unavailableOccurrence={unreadablePlugin?.occurrence}
+						reconciliation={reconciliation}
+						onRetrySync={() => { void reconcile(); }}
+						initialQuestionDraft={pending ? questionDraft(pending.key)?.form : undefined}
+						onSaveQuestionDraft={(form) => { if (pending) saveQuestionDraft(pending.key, { form }); }}
+						workingRef={workingRef}
+						practice={activeProblem}
+						pluginPractice={activeProblem?.pluginProblem && activeProblemOccurrence ? {
+							snapshot: activeProblem.pluginProblem, occurrence: activeProblemOccurrence, chatId, draft: pluginProblemDraft(activeProblem.pluginProblem),
+							available: pluginProblemAvailability?.problemId === activeProblem.pluginProblem.problemId && pluginProblemAvailability.status === "available",
+							ready: !busy && !compacting && reconciliation === "ready", reconciliation: activeProblemOf(canonicalMessages)?.pluginProblem?.problemId === activeProblem.pluginProblem.problemId ? reconciliation : "syncing",
+							prepareSubmission: preparePluginProblem, send, preparing: submissionRunner.occupied, compactionRunning: compacting, onEscape: dictation.cancel,
+						} : undefined}
+						compactionRunning={compacting}
+						onSubmitThinking={submitThinking}
+						chatId={chatId}
+						onModelChange={recordSelectedModel}
+						plan={hasPlan ? <PlanMarginalia messages={messages} /> : undefined}
+						onOpenPlan={() => setPlanOpen(true)}
+						requiresReveal={requiresReveal}
+						readingThinking={readingThinkingSeed.value}
+						readingThinkingRevision={readingThinkingSeed.revision}
+						readingThinkingImages={readingThinkingImages}
+						onReadingThinking={(value) => { applyReadingThinking(value); if (pendingPlugin) pluginQuestionDraft(pendingPlugin).readingThinking = value; }}
+						onAskTutor={askTutorAvailable ? askTutor : undefined}
+						phase={phases.at(-1) ?? "probe"}
+						turns={turns}
+						contextTokens={contextTokens}
+						cliContextWindow={cliContextWindowOf(nativeMessages)}
+						pricing={pricing}
+						nativeMessages={nativeMessages}
+						createdAt={createdAt}
+						onReserve={setDockReserve}
+						dictationSlot={<DictationBar dictation={dictation} disabled={pluginOwnsDock && !pluginMicAvailable} />}
+						dictationCancel={dictation.cancel}
+						queuedSteers={visibleQueuedSteers(steerQueue, nativeMessages)}
+						setupCta={
+							zeroKeys ? (
+								<ZeroKeysPill onOpen={() => setSetupOpen(true)} />
+							) : (
+								!configured && (
+									<div className="pointer-events-auto mb-2 flex justify-center">
+										<button
+											type="button"
+											data-testid="setup-cta"
+											onClick={() => setSetupOpen(true)}
+											className="rounded-sm border border-border bg-card px-3 py-1.5 font-ui text-xs text-foreground transition-colors hover:border-muted-foreground/50 hover:bg-accent cursor-pointer"
+										>
+											Set up your models
+										</button>
+									</div>
+								)
 							)
-						)
-					}
-					composer={
-						<ChatSessionComposer
-							// Stop aborts ANY in-flight turn (stream-reattach wave): the
-							// square renders while a reattached/wake turn runs too — the
-							// abort channel kills it server-side; stop() alone would
-							// only detach our view.
-							busy={busy}
-							value={textRef.current}
-							pendingInput={pendingTextInput}
-							images={composerImages}
-							revision={composerDraftRevision}
-							onChange={recordComposerText}
-							inputRef={composerInputRef}
-							onSend={onSend}
-							onStop={abortInFlightTurn}
-							sendAllowed={sendAllowed}
-							dictationActive={dictation.active}
-							onEscape={dictation.active ? dictation.cancel : undefined}
-							// The pause affordance (owner round 16): the placeholder
-							// IS the hint — empty state, exactly where Enter-on-empty
-							// applies.
-							nextProblem={nextReady || continueReady}
-							onNext={sendNext}
-							nextLabel={nextReady ? "Next problem" : "Continue"}
-							placeholder={nextReady ? "Ask anything, or press Enter for the next one." : continueReady ? "Ask anything, or press Enter to continue." : undefined}
-						/>
-					}
-					onSubmitAnswer={(output) => {
-						if (!pending) return;
-						// THE ANSWER IS THE QUESTION CALL'S TOOL RESULT (fork 1, owner
-						// 2026-09-26): one input event, one turn — the hook appends
-						// the optimistic graded result (the AnsweredCard shows at
-						// once) and the server's write-ahead persists it before the
-						// turn; the teacher's reaction streams below it. Dismissals
-						// ride the same callback (QuestionAnswerData.dismissed). The
-						// reading-thinking draft rides along (owner 2026-10-03) — the
-						// check answer is its only carrier.
-						saveQuestionDraft(pending.key, { readingThinking: readingThinkingRef.current });
-						const reading = readingThinkingRef.current.trim() || undefined;
-						// The pending-id effect clears this only when the question
-						// actually leaves. An offline preflight keeps the draft visible.
-						const send = () => submitAnswer(pending.tool, pending.toolCallId, reading ? { ...output, readingThinking: reading } : output, pending.key);
-						// Never wait for the helper. The server atomically appends new
-						// raw side updates with this main answer.
-						send();
-					}}
-				/>
+						}
+						composer={
+							<ChatSessionComposer
+								// Stop aborts ANY in-flight turn (stream-reattach wave): the
+								// square renders while a reattached/wake turn runs too — the
+								// abort channel kills it server-side; stop() alone would
+								// only detach our view.
+								busy={busy}
+								value={textRef.current}
+								pendingInput={pendingTextInput}
+								images={composerImages}
+								revision={composerDraftRevision}
+								onChange={recordComposerText}
+								inputRef={composerInputRef}
+								onSend={onSend}
+								onStop={abortInFlightTurn}
+								sendAllowed={sendAllowed}
+								dictationActive={dictation.active}
+								onEscape={dictation.active ? dictation.cancel : undefined}
+								// The pause affordance (owner round 16): the placeholder
+								// IS the hint — empty state, exactly where Enter-on-empty
+								// applies.
+								nextProblem={nextReady || continueReady}
+								onNext={sendNext}
+								nextLabel={nextReady ? "Next problem" : "Continue"}
+								placeholder={nextReady ? "Ask anything, or press Enter for the next one." : continueReady ? "Ask anything, or press Enter to continue." : undefined}
+							/>
+						}
+						onSubmitAnswer={(output) => {
+							if (!pending) return;
+							// THE ANSWER IS THE QUESTION CALL'S TOOL RESULT (fork 1, owner
+							// 2026-09-26): one input event, one turn — the hook appends
+							// the optimistic graded result (the AnsweredCard shows at
+							// once) and the server's write-ahead persists it before the
+							// turn; the teacher's reaction streams below it. Dismissals
+							// ride the same callback (QuestionAnswerData.dismissed). The
+							// reading-thinking draft rides along (owner 2026-10-03) — the
+							// check answer is its only carrier.
+							saveQuestionDraft(pending.key, { readingThinking: readingThinkingRef.current });
+							const reading = readingThinkingRef.current.trim() || undefined;
+							// The pending-id effect clears this only when the question
+							// actually leaves. An offline preflight keeps the draft visible.
+							const send = () => submitAnswer(pending.tool, pending.toolCallId, reading ? { ...output, readingThinking: reading } : output, pending.key);
+							// Never wait for the helper. The server atomically appends new
+							// raw side updates with this main answer.
+							send();
+						}}
+					/>
+				</AnswerSlotContext.Provider>
 				</Conversation>
 				{sideThread.state?.mode === "panel" && (
 					<SideThreadPanel>

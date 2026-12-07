@@ -276,6 +276,14 @@ recall, ask, custom question, practice problem — next to its submit button. It
 non-empty `sessions: ["teaching", "practice"]` (either subset) and receives the same
 session fields as a session top-bar action, including a fresh `view`.
 
+`ctx.ui.mountAnswerControls(container, { target, onSubmitted }, { signal })` (fork) shows
+the open input card's answer inside your surface: a collapsible bar with the card's options,
+"I don't know" and confidence (quiz), or only Send (free text, practice, plugin editors).
+The bar edits the card's own state — a choice there is the card's choice — and Send runs the
+card's normal submit path, submission interceptors included. `onSubmitted(true)` reports an
+accepted answer (the card has gone), `false` a Send that sent nothing. Without an open card
+the bar renders nothing. The Drawing Pad uses it to answer from the pad.
+
 | Context `placement` / `surface` | Additional fields |
 | --- | --- |
 | `top-bar` / `session` | `sessionId`, `kind`, opaque `surfaceTarget`, readonly `view` |
@@ -375,6 +383,7 @@ plugin owns values and persistence; feed accepted values back through `update`.
 | `openMenu` | `items: [{key,label,onSelect,disabled?}]`; optional `label`, `preferredSide`, `onClose` |
 | `openDialog` | Accessible `title`, `content`, optional `onClose` |
 | `openSurface` | Accessible `title`, `content`; optional `background`, `onClose`; optional explicit native-view target |
+| `mountAnswerControls` (fork) | `target` (a session action's `surfaceTarget`), optional `onSubmitted(accepted)` |
 
 Mount methods take a container before props; `openMenu` takes an anchor. See the types
 for complete signatures. Callbacks may be async; errors surface rather than count as success.

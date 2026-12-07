@@ -8,8 +8,10 @@ export interface BuiltinSubmissionCapture {
 	 *  channel for text answers, the thinking channel for selections. */
 	captureImages?(): readonly ImageContent[];
 }
-export type PrepareBuiltinSubmission = (capture: BuiltinSubmissionCapture) => void;
-export type PrepareThinkingSubmission = (capture: () => string, onAccepted: (captured: string) => void, captureImages?: () => readonly ImageContent[]) => void;
+/** Resolves true once the answer is accepted (fork, Drawing Pad step C: the pad closes then). */
+export type PrepareBuiltinSubmission = (capture: BuiltinSubmissionCapture) => void | Promise<boolean>;
+/** `scope` (fork, Drawing Pad step C): the element the learner sent from when it is not the card (the pad's answer bar). */
+export type PrepareThinkingSubmission = (capture: () => string, onAccepted: (captured: string) => void, captureImages?: () => readonly ImageContent[], scope?: HTMLElement | null) => void | Promise<boolean>;
 export type PreparePluginProblemSubmission = (capture: () => Extract<ChatInput, { type: "plugin-problem-submission" }>, isCurrent: () => boolean, onAccepted: () => void) => Promise<boolean>;
 export type PreparePluginQuestionSubmission = (capture: () => Extract<ChatInput, { type: "plugin-question-answer" }>, isCurrent: () => boolean, captureThinkingImages?: () => readonly ImageContent[]) => Promise<boolean>;
 export function submissionImages(input: Extract<PluginSubmission, { type: "answer" | "plugin-question-answer" }>, channels: readonly string[]): PluginSubmissionImages | undefined {

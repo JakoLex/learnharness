@@ -122,6 +122,14 @@ const ctx = {
   app: { pathname: () => pathname },
   ui: {
     mountButton: handleButton,
+    // Step C: records the answer-bar mount (no host card in this fixture).
+    mountAnswerControls(container, props, options) {
+      const record = { props, sameTarget: props.target === target, container, disposed: false };
+      (window.fixture.answerControls ??= []).push(record);
+      const dispose = () => { record.disposed = true; };
+      options.signal.addEventListener("abort", dispose, { once: true });
+      return { update(next) { record.props = { ...record.props, ...next }; }, dispose };
+    },
     mountMarkdown(container, props, options) {
       markdownLog.push(props.text);
       const root = createRoot(container);

@@ -197,6 +197,18 @@ try {
   assert.equal(await ink(), 0, "clicking a tool does not also draw beneath it"); await page.click('.drawing-pad-tools button[aria-label="Pen"]');
   group("compact top-left controls reserve no row: full-surface top strip/padding draw while buttons remain clickable");
 
+  const answerBar = await run(() => {
+    const live = (window.fixture.answerControls ?? []).filter(record => !record.disposed), bar = document.querySelector(".drawing-pad-answer");
+    return { live: live.length, sameTarget: live[0]?.sameTarget, container: !!bar && live[0]?.container === bar,
+      last: bar === document.querySelector(".drawing-pad-root").lastElementChild };
+  });
+  assert.deepEqual(answerBar, { live: 1, sameTarget: true, container: true, last: true });
+  await run(() => window.fixture.answerControls.at(-1).props.onSubmitted(false)); assert.ok(await page.$("#pad"), "a refused Send keeps the pad");
+  await run(() => window.fixture.answerControls.at(-1).props.onSubmitted(true)); await page.waitForFunction(() => !document.querySelector("#pad"));
+  assert.equal(await run(() => window.fixture.answerControls.filter(record => !record.disposed).length), 0);
+  await open();
+  group("step C: the card's answer bar mounts last in the sheet on the page target; an accepted Send closes the pad, a refused one keeps it");
+
   await stroke(); const inkBefore = await ink(); assert.ok(inkBefore > 100); assert.equal(await label(), "Draw (unsent)");
   await close(); assert.equal(await page.$("#pad"), null); assert.equal(await run(() => window.fixture.attempts.length), 0);
   await open(); assert.equal(await bg(), initialBackground); assert.equal(await ink(), inkBefore);

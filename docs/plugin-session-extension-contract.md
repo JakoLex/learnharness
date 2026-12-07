@@ -257,6 +257,14 @@ On close restore eligible uncovered opener, otherwise the surviving region's rem
 entry target. Covered disposal/page expiry cannot steal focus or restore into departed DOM.
 No focus trap across the exposed top bar/sidebar is added.
 
+**Answer controls (fork, Drawing Pad step C).** A surface over a native teaching/practice
+page can mount `mountAnswerControls(container, { target, onSubmitted? }, options)`. The open
+input card publishes its live answer state per page boundary; the bar shows and edits that
+state (one state, no copy) and Send runs the card's own submit path, so interceptors and
+validation apply unchanged. Because the surface covers the card, the bar's own element counts
+as the eligible interaction scope for that submission. `onSubmitted(true)` fires once the card
+leaves after acceptance; `false` when nothing was sent. No shortcut sends from the bar.
+
 Titles are accessible only. A quiet pinned X floats over content without a header row or
 inset scrollbar padding. Plugins own visible headings/actions. `dimmed` (default) uses native
 tint/blur; `opaque` is solid background without blur; invalid values reject on mount/update.

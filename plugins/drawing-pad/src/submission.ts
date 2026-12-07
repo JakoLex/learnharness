@@ -11,3 +11,15 @@ export function appendDrawing(input: PluginSubmission, image: Image): PluginSubm
     case "plugin-problem-submission": return { ...input, submissionImages: [...input.submissionImages, image] };
   }
 }
+
+/** Step C: an answer or practice submission whose text
+ * is empty but carries the drawing says so in words. The host knows this
+ * fixed text and sends it in German to German sessions. */
+export const DRAWING_ANSWER_TEXT = "(Answer in the drawing)";
+export function withDrawingText(input: PluginSubmission): PluginSubmission {
+  if (input.type === "answer" && typeof input.answer.text === "string" && !input.answer.text.trim())
+    return { ...input, answer: { ...input.answer, text: DRAWING_ANSWER_TEXT } };
+  if (input.type === "thinking" && !input.content.text.trim())
+    return { ...input, content: { ...input.content, text: DRAWING_ANSWER_TEXT } };
+  return input;
+}

@@ -12,7 +12,8 @@ type Assert<T extends true> = T;
 
 export type GalleryMountContract = Assert<Equal<typeof mountGallery,
   (root: HTMLElement, context: PluginFrontendContext, signal: AbortSignal) => () => void>>;
-export type EveryPublicWidgetIsRequired = Assert<Equal<Exclude<keyof PluginUi, typeof REQUIRED_UI_METHODS[number]>, never>>;
+// mountAnswerControls (fork) needs a session page with an open input card; the gallery has none.
+export type EveryPublicWidgetIsRequired = Assert<Equal<Exclude<keyof PluginUi, typeof REQUIRED_UI_METHODS[number] | "mountAnswerControls">, never>>;
 export type NativeTargetIsOpaque = Assert<Equal<{} extends PluginSurfaceTarget ? true : false, false>>;
 export type SurfaceSupportsBothPublicOverloads = Assert<PluginUi["openSurface"] extends {
   (surface: PluginSurfaceProps, options: PluginWidgetOptions): PluginWidgetHandle<PluginSurfaceProps>;

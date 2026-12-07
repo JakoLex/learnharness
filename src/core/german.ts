@@ -139,7 +139,14 @@ const HARNESS_EXACT: ReadonlyArray<readonly [string, string]> = [
 ];
 
 /** Fixed pieces inside longer harness texts (replaced wherever they occur). */
+/** Fork (Drawing Pad step C): the text the Drawing Pad
+ *  puts into an otherwise empty answer or practice submission that carries
+ *  only its drawing. A fixed text, so German sessions get it in German. */
+export const DRAWING_ANSWER_TEXT = "(Answer in the drawing)";
+export const DRAWING_ANSWER_TEXT_DE = "(Antwort in der Zeichnung)";
+
 const HARNESS_PHRASES: ReadonlyArray<readonly [string, string]> = [
+	[DRAWING_ANSWER_TEXT, DRAWING_ANSWER_TEXT_DE],
 	// contracts/chat.ts COMPACTED_HISTORY_HEADER (head of the compaction marker)
 	[
 		"[SESSION HISTORY COMPACTED] The transcript before this point was summarized to fit the context window; the summary below replaces it. Everything after this message is the verbatim recent transcript.",

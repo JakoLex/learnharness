@@ -2,7 +2,7 @@
 
 import { Component, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type { PluginBadgeProps, PluginButtonProps, PluginDialogProps, PluginMenuProps, PluginSurfaceProps, PluginSurfaceTarget, PluginUi, PluginWidgetHandle, PluginWidgetOptions } from "@/src/core";
+import type { PluginAnswerControlsProps, PluginBadgeProps, PluginButtonProps, PluginDialogProps, PluginMenuProps, PluginSurfaceProps, PluginSurfaceTarget, PluginUi, PluginWidgetHandle, PluginWidgetOptions } from "@/src/core";
 import type { Dictation } from "@/components/dictation";
 import { PluginComposer, PluginDictation, PluginStandardComposer } from "@/components/plugin-composer";
 import { PluginModelPicker, PluginThinkingPicker } from "@/components/plugin-model-picker";
@@ -17,6 +17,7 @@ import { MenuShell } from "@/components/menu-shell";
 import { HostDialog } from "@/components/host-dialog";
 import { findCurrentSurfaceBoundary, requireSurfaceBoundary } from "./plugin-surface-targets";
 import { PluginSurface } from "./plugin-surface-shell";
+import { SessionAnswerControls } from "./session-answer-controls";
 import { isInteractionElementVisible, useInteractionLayers, type CloseOutcome, type CloseReason } from "@/components/interaction-layers";
 export { PluginSettingsRows } from "@/components/plugin-settings-rows";
 
@@ -77,6 +78,11 @@ function validateBadge({ text, color }: PluginBadgeProps) {
 		!globalThis.CSS.supports("background-color", `color-mix(in oklab, ${color} 15%, transparent)`))) {
 		throw new TypeError("Badge color must be a valid CSS color supporting a background tint.");
 	}
+}
+
+function validateAnswerControls({ target, onSubmitted }: PluginAnswerControlsProps) {
+	if (!target || typeof target !== "object") throw new TypeError("Answer controls need a surface target.");
+	if (onSubmitted !== undefined && typeof onSubmitted !== "function") throw new TypeError("Answer controls onSubmitted must be a function.");
 }
 
 function validateSurfaceBackground({ background }: PluginSurfaceProps) {
@@ -211,6 +217,11 @@ export function createPluginUiStore() {
 				mountWorkerResult: (target, props, options) => mount(target, props, options, (props, runtime) => <PluginWorkerResultSurface label={props.label} status={props.status} text={props.text} presentation={props.presentation}>
 					{props.content && <PluginContent content={props.content} runtime={runtime} />}
 				</PluginWorkerResultSurface>),
+				// Fork (Drawing Pad step C): the open card's answer bar for a surface.
+				mountAnswerControls: (target, props, options) => mount(target, props, options, (props, runtime) =>
+					<SessionAnswerControls target={props.target} onSubmitted={props.onSubmitted} onError={runtime.report} signal={runtime.signal} />,
+					// The opaque target keeps its identity (no callback wrapping inside).
+					undefined, false, validateAnswerControls, ["target"]),
 				openMenu: (anchor, props, options) => {
 					// A menu is an anchored interactive child, not another visual stack
 					// sibling. It cannot outlive its surface and reportal to the body.

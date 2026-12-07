@@ -1,4 +1,4 @@
-import type { PluginButtonProps, PluginFrontendContext, PluginSessionViewInput, PluginWidgetHandle } from "learnharness-plugin-api";
+import type { PluginButtonProps, PluginFrontendContext, PluginSessionViewInput, PluginSurfaceTarget, PluginWidgetHandle } from "learnharness-plugin-api";
 import { captureBackground } from "./capture.ts";
 import { frame } from "./abort.ts";
 import { PEN, ERASER, HAND, UNDO } from "./icons.ts";
@@ -17,8 +17,11 @@ export interface MountedSheet {
   togglePenEraser(): void;
   selectHand(): void;
 }
+/** Step C: the open card's answer bar at the
+ * bottom of the sheet; `onSubmitted(true)` once a Send from it was accepted. */
+export interface SheetAnswer { target: PluginSurfaceTarget; onSubmitted(accepted: boolean): void }
 export function mountSheet(container: HTMLElement, ctx: PluginFrontendContext, sheets: Sheets, state: SessionSheet,
-  input: PluginSessionViewInput, signal: AbortSignal): MountedSheet {
+  input: PluginSessionViewInput, signal: AbortSignal, answer?: SheetAnswer): MountedSheet {
   const root = document.createElement("div"); root.className = "drawing-pad-root";
   const toolbar = document.createElement("div"); toolbar.className = "drawing-pad-tools";
   toolbar.setAttribute("role", "group");
@@ -32,6 +35,15 @@ export function mountSheet(container: HTMLElement, ctx: PluginFrontendContext, s
   canvas.setAttribute("aria-label", "Draw with a mouse or pen; pan with Hand or a right mouse drag");
   const status = document.createElement("div"); status.className = "drawing-pad-status"; status.setAttribute("role", "status");
   paper.append(background, canvas); viewport.append(paper, status); root.append(toolbar, viewport); container.append(root);
+  // The card's answer (host widget): choose and Send without leaving the pad.
+  // Hosts without the widget simply show no bar.
+  if (answer && typeof ctx.ui.mountAnswerControls === "function") {
+    const bar = document.createElement("div"); bar.className = "drawing-pad-answer"; root.append(bar);
+    ctx.ui.mountAnswerControls(bar, { target: answer.target, onSubmitted: accepted => {
+      // The submission interceptor already flushed and captured the ink.
+      if (!disposed && !signal.aborted) answer.onSubmitted(accepted);
+    } }, { signal });
+  }
   const buttons: PluginWidgetHandle<PluginButtonProps>[] = [];
   let disposed = false, preparing = !state.draft, active: Stroke | undefined, activeDraftId: number | undefined;
   let pointerId: number | undefined;

@@ -12,6 +12,7 @@ import { isInteractionScopeEligible } from "./plugin-input-focus";
 import { PathInput } from "@/components/path-input";
 import { AttachImageButton, ImageTray, useImageAttachments } from "@/components/image-attachments";
 import type { PrepareThinkingSubmission } from "./plugin-submission-adapters";
+import { SEND_ONLY_ACTIONS, usePublishAnswerController } from "./answer-controller";
 import { cn } from "@/lib/utils";
 
 /**
@@ -106,25 +107,34 @@ export function PracticeDock({ viewReader, problemCallId, input, expanded, onExp
 	);
 
 	useLayoutEffect(() => { viewReader?.changed?.(); }, [viewReader, thinking]);
-	const submit = () => {
-		if (compactionRunning || preparing) return;
+	/* Fork (Drawing Pad step C): `scope` is the pad's answer bar when the
+	 * learner sends from there (the pad covers this card). Resolves true once
+	 * the submission is accepted. */
+	const submitFrom = (scope: HTMLElement | null): Promise<boolean> => {
+		if (compactionRunning || preparing) return Promise.resolve(false);
 		const prepare = customInput?.prepare ?? onPrepareSubmission;
 		if (prepare) {
-			if (customInput ? !customInput.ready : (!thinkingRef.current.trim() && !hasPendingInput && !fieldImages.read().length)) return;
+			if (customInput ? !customInput.ready : (!thinkingRef.current.trim() && !hasPendingInput && !fieldImages.read().length)) return Promise.resolve(false);
 			let capturedRevision = editRevision.current;
 			const capturedImages = customInput ? [] : fieldImages.read();
-			prepare(() => { capturedRevision = editRevision.current; return customInput ? thinkingRef.current : thinkingRef.current.trim(); }, captured => {
+			return Promise.resolve(prepare(() => { capturedRevision = editRevision.current; return customInput ? thinkingRef.current : thinkingRef.current.trim(); }, captured => {
 				if (editRevision.current === capturedRevision && (customInput ? thinkingRef.current : thinkingRef.current.trim()) === captured) { thinkingRef.current = ""; setThinking(""); }
 				if (capturedImages.length) fieldImages.clear(capturedImages);
-			}, customInput ? undefined : () => capturedImages);
-			return;
+			}, customInput ? undefined : () => capturedImages, scope)).then((accepted) => accepted === true);
 		}
 		const text = thinkingRef.current.trim();
-		if (text.length === 0) return;
+		if (text.length === 0) return Promise.resolve(false);
 		thinkingRef.current = "";
 		setThinking("");
 		onSubmit(text);
+		return Promise.resolve(true);
 	};
+	const submit = () => { void submitFrom(null); };
+	// Fork (owner, 2026-12-06, Drawing Pad step C): the pad's bar sends this
+	// card (practice thinking or a plugin problem's editor) — Send only.
+	const canSend = customInput ? customInput.ready : thinking.trim().length > 0 || hasPendingInput || fieldImages.images.length > 0;
+	usePublishAnswerController({ id: `problem:${problemCallId}`, kind: "send", multi: false, options: [], canSubmit: canSend, busy: preparing || compactionRunning },
+		{ ...SEND_ONLY_ACTIONS, submit: submitFrom });
 
 	/* ENTER SUBMITS FROM ANYWHERE (owner round 6, 2026-10-05): dictation
 	 * means the field is often never focused — the window-level Enter

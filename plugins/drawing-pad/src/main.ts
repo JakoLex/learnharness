@@ -5,7 +5,7 @@ import { acceptedPoseKeys, occurrenceKey, parsePoseResponse } from "./poses.ts";
 import { colorError, imageScaleError, parseSettings, type Settings } from "./settings.ts";
 import { mountSheet, type MountedSheet } from "./sheet.ts";
 import { Sheets, type SessionSheet } from "./state.ts";
-import { appendDrawing } from "./submission.ts";
+import { appendDrawing, withDrawingText } from "./submission.ts";
 import { PEN } from "./icons.ts";
 import { appPalette, recolorReference } from "./theme.ts";
 type SessionAction = Extract<PluginActionContext, { surface: "session" }>;
@@ -63,7 +63,9 @@ export async function activate(ctx: PluginFrontendContext): Promise<() => void> 
         title: "Drawing pad", background: "opaque",
         content(container, signal) {
           if (pad.closed || signal.aborted) return;
-          const mounted = mountSheet(container, ctx, sheets, state, context.view.input, signal);
+          // Step C: the pad closes after an accepted Send.
+          const mounted = mountSheet(container, ctx, sheets, state, context.view.input, signal,
+            { target: context.surfaceTarget, onSubmitted: accepted => { if (accepted) close(pad); } });
           pad.mounted = mounted;
           return () => {
             mounted.dispose();
@@ -249,7 +251,7 @@ export async function activate(ctx: PluginFrontendContext): Promise<() => void> 
         context.signal.throwIfAborted();
         const captured = sheets.capture(state);
         if (!captured) return;
-        const result = captured.sendImage ? appendDrawing(input, await exportSheet(captured, context.signal)) : input;
+        const result = captured.sendImage ? withDrawingText(appendDrawing(input, await exportSheet(captured, context.signal))) : input;
         context.signal.throwIfAborted();
         if (state.draft?.id !== captured.draft.id) throw new Error("The captured drawing sheet was reset. Review the current input and submit again.");
         context.onAccepted(() => { if (!disposed && !ctx.signal.aborted) sheets.accepted(captured); });

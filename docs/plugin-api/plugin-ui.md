@@ -4,6 +4,7 @@
 
 [API index](README.md) · [Controlled host UI](../plugin-authoring.md#controlled-host-ui)
 
+- [PluginAnswerControlsProps](#pluginanswercontrolsprops)
 - [PluginBadgeProps](#pluginbadgeprops)
 - [PluginButtonColors](#pluginbuttoncolors)
 - [PluginButtonColorState](#pluginbuttoncolorstate)
@@ -32,6 +33,47 @@
 - [PluginWidgetHandle](#pluginwidgethandle)
 - [PluginWidgetOptions](#pluginwidgetoptions)
 - [PluginWorkerResultProps](#pluginworkerresultprops)
+
+## PluginAnswerControlsProps
+
+Public SDK type, exported as `PluginAnswerControlsProps`. Import with `import type`; the SDK has no runtime exports.
+
+The open input card's answer controls for a plugin surface over a session
+page. The host renders the current card's answer state (options, "I don't
+know", confidence) and its Send, sharing that state with the card itself:
+a choice made here is the card's choice. Send runs the card's own submit
+path, including submission interceptors. Nothing renders while no card is open.
+
+```ts
+export interface PluginAnswerControlsProps {
+    target: PluginSurfaceTarget;
+    onSubmitted?: PluginUiCallback<boolean>;
+}
+```
+
+**Related types:** [PluginSurfaceTarget](plugin-ui.md#pluginsurfacetarget), [PluginUiCallback](plugin-ui.md#pluginuicallback).
+
+**Member index** (including nested object members; inherited members are defined in the linked base types):
+
+- [target](#pluginanswercontrolsprops-target)
+- [onSubmitted](#pluginanswercontrolsprops-onsubmitted)
+
+### PluginAnswerControlsProps target
+
+The session page the surface belongs to (an action context's surfaceTarget).
+
+```ts
+target: PluginSurfaceTarget;
+```
+
+### PluginAnswerControlsProps onSubmitted
+
+After a Send from these controls: true once the card's answer was
+accepted, false when nothing was sent (refused, invalid or cancelled).
+
+```ts
+onSubmitted?: PluginUiCallback<boolean>;
+```
 
 ## PluginBadgeProps
 
@@ -1066,6 +1108,7 @@ export interface PluginUi {
     mountMarkdown(container: HTMLElement, props: PluginMarkdownProps, options: PluginWidgetOptions): PluginWidgetHandle<PluginMarkdownProps>;
     mountTree(container: HTMLElement, tree: PluginTreeProps, options: PluginWidgetOptions): PluginWidgetHandle<PluginTreeProps>;
     mountWorkerResult(container: HTMLElement, props: PluginWorkerResultProps, options: PluginWidgetOptions): PluginWidgetHandle<PluginWorkerResultProps>;
+    mountAnswerControls(container: HTMLElement, props: PluginAnswerControlsProps, options: PluginWidgetOptions): PluginWidgetHandle<PluginAnswerControlsProps>;
     openMenu(anchor: HTMLElement, props: PluginMenuProps, options: PluginWidgetOptions): PluginWidgetHandle<PluginMenuProps>;
     openDialog(props: PluginDialogProps, options: PluginWidgetOptions): PluginWidgetHandle<PluginDialogProps>;
     openSurface(props: PluginSurfaceProps, options: PluginWidgetOptions): PluginWidgetHandle<PluginSurfaceProps>;
@@ -1073,7 +1116,7 @@ export interface PluginUi {
 }
 ```
 
-**Related types:** [PluginBadgeProps](plugin-ui.md#pluginbadgeprops), [PluginButtonProps](plugin-ui.md#pluginbuttonprops), [PluginComposerProps](plugin-ui.md#plugincomposerprops), [PluginDialogProps](plugin-ui.md#plugindialogprops), [PluginDictationHandle](plugin-ui.md#plugindictationhandle), [PluginDictationProps](plugin-ui.md#plugindictationprops), [PluginKnowledgePickerProps](plugin-ui.md#pluginknowledgepickerprops), [PluginMarkdownProps](plugin-ui.md#pluginmarkdownprops), [PluginMenuProps](plugin-ui.md#pluginmenuprops), [PluginModelPickerProps](plugin-ui.md#pluginmodelpickerprops), [PluginSettingsSchema](plugin-ui.md#pluginsettingsschema), [PluginStandardComposerProps](plugin-ui.md#pluginstandardcomposerprops), [PluginSurfaceProps](plugin-ui.md#pluginsurfaceprops), [PluginSurfaceTarget](plugin-ui.md#pluginsurfacetarget), [PluginThinkingPickerProps](plugin-ui.md#pluginthinkingpickerprops), [PluginTreeProps](plugin-tree.md#plugintreeprops), [PluginWidgetHandle](plugin-ui.md#pluginwidgethandle), [PluginWidgetOptions](plugin-ui.md#pluginwidgetoptions), [PluginWorkerResultProps](plugin-ui.md#pluginworkerresultprops).
+**Related types:** [PluginAnswerControlsProps](plugin-ui.md#pluginanswercontrolsprops), [PluginBadgeProps](plugin-ui.md#pluginbadgeprops), [PluginButtonProps](plugin-ui.md#pluginbuttonprops), [PluginComposerProps](plugin-ui.md#plugincomposerprops), [PluginDialogProps](plugin-ui.md#plugindialogprops), [PluginDictationHandle](plugin-ui.md#plugindictationhandle), [PluginDictationProps](plugin-ui.md#plugindictationprops), [PluginKnowledgePickerProps](plugin-ui.md#pluginknowledgepickerprops), [PluginMarkdownProps](plugin-ui.md#pluginmarkdownprops), [PluginMenuProps](plugin-ui.md#pluginmenuprops), [PluginModelPickerProps](plugin-ui.md#pluginmodelpickerprops), [PluginSettingsSchema](plugin-ui.md#pluginsettingsschema), [PluginStandardComposerProps](plugin-ui.md#pluginstandardcomposerprops), [PluginSurfaceProps](plugin-ui.md#pluginsurfaceprops), [PluginSurfaceTarget](plugin-ui.md#pluginsurfacetarget), [PluginThinkingPickerProps](plugin-ui.md#pluginthinkingpickerprops), [PluginTreeProps](plugin-tree.md#plugintreeprops), [PluginWidgetHandle](plugin-ui.md#pluginwidgethandle), [PluginWidgetOptions](plugin-ui.md#pluginwidgetoptions), [PluginWorkerResultProps](plugin-ui.md#pluginworkerresultprops).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
@@ -1089,6 +1132,7 @@ export interface PluginUi {
 - [mountMarkdown](#pluginui-mountmarkdown)
 - [mountTree](#pluginui-mounttree)
 - [mountWorkerResult](#pluginui-mountworkerresult)
+- [mountAnswerControls](#pluginui-mountanswercontrols)
 - [openMenu](#pluginui-openmenu)
 - [openDialog](#pluginui-opendialog)
 - [openSurface](#pluginui-opensurface) — 2 signatures/variants
@@ -1305,6 +1349,25 @@ mountWorkerResult(container: HTMLElement, props: PluginWorkerResultProps, option
 | `options` | `PluginWidgetOptions` |
 
 **Returns:** `PluginWidgetHandle<PluginWorkerResultProps>`.
+
+### PluginUi mountAnswerControls
+
+Mount the session page's live answer controls (collapsible bar) and return
+their handle. They follow whichever input card is open on that page and send
+through it; they render nothing without an open card. Expired targets render
+nothing; abort/dispose removes them without sending.
+
+```ts
+mountAnswerControls(container: HTMLElement, props: PluginAnswerControlsProps, options: PluginWidgetOptions): PluginWidgetHandle<PluginAnswerControlsProps>;
+```
+
+| Parameter | Type |
+| --- | --- |
+| `container` | `HTMLElement` |
+| `props` | `PluginAnswerControlsProps` |
+| `options` | `PluginWidgetOptions` |
+
+**Returns:** `PluginWidgetHandle<PluginAnswerControlsProps>`.
 
 ### PluginUi openMenu
 

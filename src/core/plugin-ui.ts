@@ -115,6 +115,18 @@ export interface PluginWorkerResultProps {
 declare const pluginSurfaceTargetBrand: unique symbol;
 /** Opaque host-created identity for one mounted host page body. */
 export interface PluginSurfaceTarget { readonly [pluginSurfaceTargetBrand]: true }
+/** The open input card's answer controls for a plugin surface over a session
+ * page. The host renders the current card's answer state (options, "I don't
+ * know", confidence) and its Send, sharing that state with the card itself:
+ * a choice made here is the card's choice. Send runs the card's own submit
+ * path, including submission interceptors. Nothing renders while no card is open. */
+export interface PluginAnswerControlsProps {
+	/** The session page the surface belongs to (an action context's surfaceTarget). */
+	target: PluginSurfaceTarget;
+	/** After a Send from these controls: true once the card's answer was
+	 * accepted, false when nothing was sent (refused, invalid or cancelled). */
+	onSubmitted?: PluginUiCallback<boolean>;
+}
 /** Page-body overlay content, not a modal dialog or top-bar/sidebar replacement.
  * User close notifies onClose; it is not an asynchronous veto. Abort/programmatic
  * disposal performs cleanup without a close notification. */
@@ -211,6 +223,11 @@ export interface PluginUi {
 	 * renders supplied status/text/content; it does not start, wait for or cancel a
 	 * task. Optional content is signal-scoped and cleaned on replacement/disposal. */
 	mountWorkerResult(container: HTMLElement, props: PluginWorkerResultProps, options: PluginWidgetOptions): PluginWidgetHandle<PluginWorkerResultProps>;
+	/** Mount the session page's live answer controls (collapsible bar) and return
+	 * their handle. They follow whichever input card is open on that page and send
+	 * through it; they render nothing without an open card. Expired targets render
+	 * nothing; abort/dispose removes them without sending. */
+	mountAnswerControls(container: HTMLElement, props: PluginAnswerControlsProps, options: PluginWidgetOptions): PluginWidgetHandle<PluginAnswerControlsProps>;
 	/** Open an anchored menu and return its handle. Same UI owner + exact anchor
 	 * toggles an existing menu closed, calls its latest onClose once, and returns
 	 * an inert handle. Other owners/anchors are independent. Abort/dispose does not
