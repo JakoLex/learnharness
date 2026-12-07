@@ -17,7 +17,8 @@ fence names. Do not install this build into a Community `plugins/drawing-pad/` f
 
 ## Behavior
 
-- **Draw** in teaching/practice top bars toggles the pad. **Draw (unsent)** means
+- **Draw** in teaching/practice top bars toggles the pad. The same **Draw** sits inside
+  every open input card next to its submit button (`input-card` placement); there a pending drawing reads **Draw •**. **Draw (unsent)** means
   visible ink is eligible for the next learner content submission in that session.
   X/Escape closes without sending or discarding. The normal top-bar overflow applies.
 - A revealed, available built-in question shows question/context/options in the host's
@@ -60,10 +61,11 @@ fence names. Do not install this build into a Community `plugins/drawing-pad/` f
   Original strokes, dimensions, and Hand-pan position are preserved. The selected app
   theme (`html.light`/`html.dark`), not the OS color preference, controls the palette.
   Already submitted images remain unchanged.
-  Export tightly crops the union of the complete reference and all visible (not erased)
-  ink, including off-screen work, with 24 CSS pixels of padding. A blank reference
-  contributes no artificial canvas rectangle. No toolbar or camera/viewport extent is
-  included. Apply Image scale, then reduce further if needed to stay within the fixed
+  Export contains only the learner's ink: it tightly crops all
+  visible (not erased) ink, including off-screen work, with 24 CSS pixels of padding.
+  The question reference is a drawing aid and is never rasterized into the export, nor
+  is any toolbar or camera/viewport extent. The export is always black ink on a white
+  ground, whatever the app theme or ink-color preference. Apply Image scale, then reduce further if needed to stay within the fixed
   **2000 × 2000 pixel cap**, preserving aspect ratio to integer-pixel rounding. Display
   canvases cover only the viewport; export canvases never exceed the cap. Original
   strokes are retained at full precision. An untouched/fully erased sheet sends no image.
@@ -77,7 +79,7 @@ fence names. Do not install this build into a Community `plugins/drawing-pad/` f
 - Practice: retain the board/undo history across submissions, conclusion, dismissal,
   and generation abort. Send an image only when the current visible drawing differs
   from the last acknowledged image. Undo back to that image does not resend it. Color
-  changes count. Only an **accepted new problem pose** resets the board; if open, the
+  and theme changes do not count: they never change the exported image. Only an **accepted new problem pose** resets the board; if open, the
   old pad closes. Reopen Draw for the fresh host-selected reference. Failed/dangling
   poses, conclusions, dismissals, and model prose do not reset it.
 - Automatic continuations, retries, silent dismissals and control-only Next do not run
@@ -118,7 +120,8 @@ Settings → Drawing Pad:
   Both fields require exactly six hex digits prefixed with `#`; case-insensitive input
   is saved lowercase. Each preference is independent. Successful saves recolor held ink
   when that app theme mode is active, including retained practice sheets; switching
-  app modes selects the corresponding saved ink color. Submitted images never change.
+  app modes selects the corresponding saved ink color. Submitted images never change, and
+  ink colors affect only the pad: exports are always black ink on white.
 - **Image scale**: default **50%**; a numeric percentage greater than 0 and at most 100.
   Scales the uncapped export raster (including its captured device-pixel density)
   **before** applying the fixed 2000 × 2000 cap. At 50%, a 1000 × 600 raster becomes
@@ -213,7 +216,7 @@ npm run test:browser -- --built --serve
 The fixture uses actual host Markdown/math/Mermaid and action/shortcut/Keyboard
 components. Surface shells, preference fields, submission acceptance and event
 transport remain adapters, not an installed app. It inspects canvas pixels and
-composite PNGs, export limits, camera-independent geometry, practice image suppression,
+ink-only PNGs, export limits, camera-independent geometry, practice image suppression,
 remount/cancellation cleanup, fonts, shortcuts and right-drag/pen gestures. `--built`
 loads `dist/main.js`; source-mode tests do not regenerate the bundle.
 

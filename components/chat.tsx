@@ -13,7 +13,7 @@ import { SubmittedImages } from "./submitted-images";
 import { usePageSurfaceBoundary, SurfaceRegion } from "./plugin-surfaces";
 import { findSurfaceBoundary } from "./plugin-surface-targets";
 import { scheduleOpeningSubmission } from "./plugin-submission-opening";
-import { activeProblemOccurrenceOf, buildAnswer, toClientQuestion, type PluginSubmission, type PluginSubmissionTarget, type QuestionData } from "@/src/core";
+import { activeProblemOccurrenceOf, buildAnswer, toClientQuestion, type PluginActionContext, type PluginSubmission, type PluginSubmissionTarget, type QuestionData } from "@/src/core";
 import { validatePluginBuiltinSubmissionAnswer } from "@/src/core";
 import { consultedBookPages } from "@/src/core";
 import { visibleQueuedSteers } from "@/components/session-core";
@@ -104,7 +104,7 @@ import { readPluginProblemSubmission, pluginProblemById } from "@/src/core";
 import { ThinkingCard, ProblemCard, type PracticeThinkingData } from "@/components/practice-cards";
 import { GraphContextCard, type GraphContextData } from "@/components/graph-context-card";
 import { TopBar } from "@/components/top-bar";
-import { PluginSessionTopBarActions } from "@/components/plugin-chrome";
+import { PluginInputCardActions, PluginSessionTopBarActions } from "@/components/plugin-chrome";
 import { usePluginShortcutPage } from "@/components/plugin-shortcuts";
 import { createPluginSessionActionContext, type PluginSessionViewInput } from "@/src/core";
 import type { SessionInputViewReader, SessionViewTargets, NativeQuestionViewState, ViewReaderRef } from "./session-view-readers";
@@ -1683,7 +1683,7 @@ export function Chat({
 		if (current && current.type !== "text" && expected && occurrence && pluginQuestionOccurrenceKey(expected) === pluginQuestionOccurrenceKey(occurrence)) return current;
 		return { type: "unavailable", ...(expected ? { occurrence: expected } : {}), expanded: false, revealed: false };
 	};
-	const actionContext = () => surfaceTarget ? createPluginSessionActionContext({ placement: "top-bar", surface: "session", sessionId: chatId, kind: kind === "practice" ? "practice" : "teaching", surfaceTarget }, () => {
+	const readSessionView: Parameters<typeof createPluginSessionActionContext>[1] = () => {
 		if (!submissionMounted.current || submissionLive.current.surfaceTarget !== surfaceTarget) throw new Error("This session view is no longer active.");
 		return {
 			sessionId: chatId, kind: kind === "practice" ? "practice" : "teaching", title: titleText,
@@ -1692,13 +1692,19 @@ export function Chat({
 			queuedSteers: visibleQueuedSteers(steerQueue, nativeMessages), composer: { text: textRef.current },
 			input: readViewInput(),
 		};
-	}) : undefined;
-	const captureActionContext = () => {
+	};
+	const sessionKind = kind === "practice" ? "practice" : "teaching";
+	const actionContext = () => surfaceTarget ? createPluginSessionActionContext({ placement: "top-bar", surface: "session", sessionId: chatId, kind: sessionKind, surfaceTarget }, readSessionView) : undefined;
+	// Fork (owner, 2026-12-06): the same session context for buttons inside the open input card.
+	const cardActionContext = () => surfaceTarget ? createPluginSessionActionContext({ placement: "input-card", surface: "session", sessionId: chatId, kind: sessionKind, surfaceTarget }, readSessionView) : undefined;
+	const captureContextFor = <T extends PluginActionContext>(read: () => T | undefined) => (): T | undefined => {
 		if (!submissionMounted.current || !surfaceTarget || !findSurfaceBoundary(surfaceTarget)) return;
-		const captured = actionContext();
-		if (captured) void captured.view; // Detach once at invocation, not after plugin awaits.
+		const captured = read();
+		if (captured && "view" in captured) void captured.view; // Detach once at invocation, not after plugin awaits.
 		return captured;
 	};
+	const captureActionContext = captureContextFor(actionContext);
+	const captureCardActionContext = captureContextFor(cardActionContext);
 
 	usePluginShortcutPage(chatPath, captureActionContext);
 
@@ -2173,6 +2179,7 @@ export function Chat({
 				    height morph (typing, a question growing the band, the
 				    fold) and NEVER overlaps the composer. */}
 				<DockOverlay
+					cardActions={<PluginInputCardActions readContext={cardActionContext} captureContext={captureCardActionContext} />}
 					viewReader={inputViewReader}
 					viewTargets={surfaceTarget ? { text: textTarget()!, answer: builtinTarget, thinking: thinkingTarget(), pluginQuestion: pluginQuestionTarget(), pluginProblem: pluginProblemTarget() } : undefined}
 					pending={pending}
@@ -2523,6 +2530,7 @@ function TranscriptElementReporter({ onElement }: { onElement: (element: HTMLEle
 
 /** Host-only composition/test seam; never part of the plugin SDK. */
 export function DockOverlay({
+	cardActions,
 	viewReader, viewTargets, unavailableOccurrence,
 	pending,
 	onPrepareBuiltin, onBuiltinPendingInput, onPrepareThinking, pendingThinkingInput, onPreparePluginQuestion, preparing, preparationStatus,
@@ -2591,6 +2599,8 @@ export function DockOverlay({
 	 *  question (the composer is replaced); null in teaching sessions. */
 	practice: { toolCallId: string; input: unknown } | null;
 	pluginPractice?: Omit<PluginProblemDockProps, "expanded" | "onExpand">;
+	/** Fork (owner, 2026-12-06): plugin buttons for the open input card (e.g. Draw), shown next to its submit. */
+	cardActions?: React.ReactNode;
 	/** (commit, text) — the practice dock's two submit lanes. */
 	onSubmitThinking: (text: string) => void;
 	/** Teach-phase pending question: arrives collapsed behind the reveal button (W5). */
@@ -3141,7 +3151,7 @@ export function DockOverlay({
 							className={mode === initialModeRef.current ? "flow-root" : "flow-root dock-variant"}
 						>
 							{pluginQuestion && pluginDraft ? (
-								<PluginQuestionDock viewReader={customViewReader} snapshot={pluginQuestion} chatId={chatId} draft={pluginDraft} expanded={expanded} reveal={revealPending} onExpand={expandAndReveal} ready={pluginReady} available={pluginAvailable} reconciliation={reconciliation} readingRef={readingInputRef} onMicAvailable={onPluginMicAvailable} send={onPluginSend} dismiss={onPluginDismiss} prepareSubmission={onPreparePluginQuestion} />
+								<PluginQuestionDock viewReader={customViewReader} snapshot={pluginQuestion} chatId={chatId} draft={pluginDraft} expanded={expanded} reveal={revealPending} onExpand={expandAndReveal} ready={pluginReady} available={pluginAvailable} reconciliation={reconciliation} readingRef={readingInputRef} onMicAvailable={onPluginMicAvailable} send={onPluginSend} dismiss={onPluginDismiss} prepareSubmission={onPreparePluginQuestion} cardActions={cardActions} />
 							) : unreadablePlugin ? (
 								<div className="px-4 py-3">
 									{reconciliation === "syncing" && <p role="status" className="text-sm text-muted-foreground">Preparing question…</p>}
@@ -3169,9 +3179,10 @@ export function DockOverlay({
 									compactionRunning={compactionRunning}
 									layoutRequest={layoutRequest}
 									onLayout={setQuestionLayout}
+									cardActions={cardActions}
 								/>
 							) : pluginPractice ? (
-								<PluginProblemDock {...pluginPractice} viewReader={customViewReader} expanded={expanded} onExpand={() => { setExpanded(true); void suppressFoldDuringReveal(); }} />
+								<PluginProblemDock {...pluginPractice} cardActions={cardActions} viewReader={customViewReader} expanded={expanded} onExpand={() => { setExpanded(true); void suppressFoldDuringReveal(); }} />
 							) : practice ? (
 								<PracticeDock
 									viewReader={practiceViewReader}
@@ -3188,6 +3199,7 @@ export function DockOverlay({
 									preparing={preparing}
 									onEscape={dictationCancel}
 									compactionRunning={compactionRunning}
+									cardActions={cardActions}
 								/>
 							) : (
 								composer

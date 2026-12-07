@@ -24,6 +24,8 @@ const keyOf = (snapshot: PluginQuestionSnapshot) => pluginQuestionOccurrenceKey(
 interface PluginQuestionDockProps {
 	viewReader?: import("./session-view-readers").ViewReaderRef<{ available: boolean }>;
 	snapshot: PluginQuestionSnapshot; chatId: string; draft: PluginQuestionDraft; expanded: boolean; reveal: boolean; onExpand(): void;
+	/** Fork (owner, 2026-12-06): plugin buttons (e.g. Draw) next to Submit. */
+	cardActions?: import("react").ReactNode;
 	prepareSubmission?: PreparePluginQuestionSubmission;
 	ready: boolean; reconciliation: "ready" | "syncing" | "failed"; available: boolean; readingRef: RefObject<HTMLDivElement | null>;
 	onMicAvailable(available: boolean): void; send(input: ChatInput): Promise<boolean>; dismiss(): Promise<void>;
@@ -35,7 +37,7 @@ export function PluginQuestionDock(props: PluginQuestionDockProps) {
 }
 
 /** Host-only component seam for deterministic DOM/capture fixtures, not SDK. */
-export function PluginQuestionDockContent({ viewReader, snapshot, chatId, draft, expanded, reveal, onExpand, ready, reconciliation, available, readingRef, onMicAvailable, send, dismiss, registration, prepareSubmission }: PluginQuestionDockProps & { registration?: QuestionRendererRegistration }) {
+export function PluginQuestionDockContent({ viewReader, snapshot, chatId, draft, expanded, reveal, onExpand, ready, reconciliation, available, readingRef, onMicAvailable, send, dismiss, registration, prepareSubmission, cardActions }: PluginQuestionDockProps & { registration?: QuestionRendererRegistration }) {
 	const controller = useOptionalInteractionLayers();
 	const root = useRef<HTMLDivElement>(null);
 	const editor = useRef<HTMLDivElement>(null);
@@ -173,9 +175,10 @@ export function PluginQuestionDockContent({ viewReader, snapshot, chatId, draft,
 						}} className="field-sizing-content lh-input max-h-48 min-h-10 w-full resize-none bg-transparent px-2.5 py-2 outline-none placeholder:text-muted-foreground/70" placeholder="Your thinking" />
 					</>}
 					<div className="flex items-center justify-between gap-2 p-1">
-						<span aria-hidden className="pl-1.5 text-xs text-muted-foreground">↵ submits · ⇧↵ newline</span>
+						<span aria-hidden className={`pl-1.5 text-xs text-muted-foreground${cardActions ? " max-sm:hidden" : ""}`}>↵ submits · ⇧↵ newline</span>
+						{cardActions && !unavailable && <div className="ml-auto flex items-center">{cardActions}</div>}
 						{unavailable && <Button type="button" variant="ghost" disabled={!ready || submitting} onClick={() => { if (latch.current) return; latch.current = true; void finishDictation().then(dismiss).catch(() => {}).finally(() => { latch.current = false; }); }}>Dismiss question</Button>}
-						<Button type="submit" disabled={!canSubmit} className="ml-auto h-9 rounded-[6px] px-3.5 text-sm font-medium">Submit answer</Button>
+						<Button type="submit" disabled={!canSubmit} className={`${cardActions && !unavailable ? "" : "ml-auto "}h-9 rounded-[6px] px-3.5 text-sm font-medium`}>Submit answer</Button>
 					</div>
 				</div>
 			</form>

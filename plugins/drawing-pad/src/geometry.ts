@@ -32,15 +32,13 @@ export function inkBounds(history: readonly Stroke[]): Bounds | undefined {
   }
   return left === Infinity ? undefined : { x: left, y: top, width: right - left, height: bottom - top };
 }
-/** Independent of camera, viewport, and erased history. Reuse the existing 24px margin. */
-export function exportBounds(width: number, height: number, history: readonly Stroke[], padding = 24): Bounds | undefined {
+/** Only the visible ink: the question reference is a
+ * drawing aid and never part of the export. Independent of camera, viewport and
+ * erased history. Reuse the existing 24px margin. */
+export function exportBounds(history: readonly Stroke[], padding = 24): Bounds | undefined {
   const ink = inkBounds(history);
   if (!ink) return undefined;
-  const reference = referenceBounds(width, height);
-  const hasReference = width > 0 && height > 0;
-  const x = Math.floor(Math.min(ink.x, hasReference ? reference.x : ink.x) - padding);
-  const y = Math.floor(Math.min(ink.y, hasReference ? reference.y : ink.y) - padding);
-  const right = Math.ceil(Math.max(ink.x + ink.width, hasReference ? reference.x + width : ink.x + ink.width) + padding);
-  const bottom = Math.ceil(Math.max(ink.y + ink.height, hasReference ? reference.y + height : ink.y + ink.height) + padding);
+  const x = Math.floor(ink.x - padding), y = Math.floor(ink.y - padding);
+  const right = Math.ceil(ink.x + ink.width + padding), bottom = Math.ceil(ink.y + ink.height + padding);
   return { x, y, width: right - x, height: bottom - y };
 }

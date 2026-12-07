@@ -191,7 +191,7 @@ it("DP-IR-3: accepted active-mode ink immediately recolors a current draft despi
     assert.equal(retained.color, "#7654ab"); assert.equal(retained.draft.backgroundColor, "#ffffff");
     assert.equal(retained.draft.id, before.draft.id); assert.equal(retained.draft.reference!.question, "NEW PROBLEM");
     assert.equal(retained.draft.strokes.length, 1); assert.deepEqual(f.state.pan, { x: 18, y: -24 });
-    f.sheets.accepted(before); assert.equal(f.sheets.pending(f.state), true, "accepting older black ink cannot mark newly recolored work sent");
+    f.sheets.accepted(before); assert.equal(f.sheets.pending(f.state), false, "recolored ink exports the same black-on-white image, so the older acceptance covers it");
     const revision = retained.draft.revision;
     f.notify({ revision: 2, darkInkColor: "#123456", lightInkColor: "#7654ab", imageScale: 50 }); await settle();
     assert.equal(f.sheets.capture(f.state)!.color, "#7654ab"); assert.equal(f.state.draft!.revision, revision, "inactive-mode preferences do not edit the current draft");

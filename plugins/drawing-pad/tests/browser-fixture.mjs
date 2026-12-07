@@ -89,7 +89,7 @@ const ctx = {
   manifest: { id: "drawing-pad" }, signal: controller.signal,
   cleanup(fn) { cleanup.push(fn); },
   registerAction(value) { action = value; refresh(); return () => { action = undefined; topButton.textContent = "Disabled"; }; },
-  placeAction(value) { window.fixture.placement = value; return () => {}; },
+  placeAction(value) { (window.fixture.placements ??= []).push(value); window.fixture.placement ??= value; return () => {}; },
   refreshActions: refresh, refreshSubmissions() {},
   registerSubmissionInterceptor(value) { interceptor = value; return () => { interceptor = undefined; }; },
   registerSettings(schema) { updateSettings(schema); return { update(next) { updateSettings(next); }, dispose() { settingsSchema = undefined; } }; },

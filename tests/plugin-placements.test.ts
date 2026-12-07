@@ -29,9 +29,10 @@ describe("explicit plugin chrome registrations", () => {
 			ctx.placeAction({ id: "graph", actionId: "open", location: "graph" });
 			ctx.placeAction({ id: "sidebar", actionId: "open", location: "sidebar" });
 			ctx.placeAction({ id: "lesson", actionId: "open", location: "top-bar", sessions: ["teaching"] });
+			ctx.placeAction({ id: "card", actionId: "open", location: "input-card", sessions: ["practice"] });
 		});
 		placed.reconcile([info]); await tick();
-		assert.deepEqual(placed.getSnapshot().plugins[0]!.placements.map(item => item.id), ["graph", "sidebar", "lesson"]);
+		assert.deepEqual(placed.getSnapshot().plugins[0]!.placements.map(item => item.id), ["graph", "sidebar", "lesson", "card"]);
 		placed.reconcile([{ ...info, enabled: false, status: "disabled" }]);
 		assert.deepEqual(placed.getSnapshot().plugins[0]!.placements, []);
 		await placed.dispose();
@@ -42,6 +43,9 @@ describe("explicit plugin chrome registrations", () => {
 			{ id: "place", actionId: "open", location: "unknown" },
 			{ id: "place", actionId: "open", location: "top-bar" },
 			{ id: "place", actionId: "open", location: "top-bar", sessions: ["unknown"] },
+			{ id: "place", actionId: "open", location: "input-card" },
+			{ id: "place", actionId: "open", location: "input-card", sessions: [] },
+			{ id: "place", actionId: "open", location: "input-card", sessions: ["teaching", "unknown"] },
 		]) {
 			const manager = fixture(ctx => {
 				ctx.registerAction({ id: "open", name: "Open", run() {} });

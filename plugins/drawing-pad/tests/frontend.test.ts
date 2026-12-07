@@ -45,6 +45,7 @@ it("frontend activates without browser globals and registers controlled color an
   const f = fixture(), off = await activate(f.ctx);
   try {
     assert.equal(f.actions.get("draw")!.name, "Draw"); assert.equal(f.schema()!.rows.length, 3);
+    assert.equal(f.actions.get("card-draw")!.name, "Draw", "the in-card Draw mirrors the top-bar action");
     assert.deepEqual(f.schema()!.rows.map(row => [row.type, row.label, row.value]), [
       ["text", "Dark mode ink color", "#ffffff"], ["text", "Light mode ink color", "#000000"], ["number", "Image scale", 50],
     ]);

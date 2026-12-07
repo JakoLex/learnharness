@@ -82,7 +82,7 @@ a plugin.
 | --- | --- |
 | Own screen and controls | `registerView`, actions, `ctx.ui` below |
 | Dedicated plugin settings | `registerSettings` below |
-| Inspect the current session, including unsent input | Session top-bar `context.view`; [view context](plugin-view-context.md) |
+| Inspect the current session, including unsent input | Session top-bar or input-card `context.view`; [view context](plugin-view-context.md) |
 | Add instructions or tools to existing agents | `registerInstructions`, `registerTools` below |
 | Custom teaching question and editor | `registerQuestionType` + `registerQuestionRenderer`; [question contract](plugin-question-contract.md) |
 | Custom practice problem and editor | `registerProblemType` + `registerProblemRenderer`; [problem contract](plugin-problem-contract.md) |
@@ -271,11 +271,16 @@ Placements have independent IDs/unregister handles: `{ id, actionId, location }`
 `sidebar` shares the core action area; `graph` uses the graph action strip. `top-bar`
 requires explicit `sessions: ["teaching", "practice"]` (either subset) and/or `views`
 (this plugin's view IDs). Registration alone creates no navigation chrome.
+`input-card` (fork) puts a button inside the open input card — built-in question, free
+recall, ask, custom question, practice problem — next to its submit button. It requires
+non-empty `sessions: ["teaching", "practice"]` (either subset) and receives the same
+session fields as a session top-bar action, including a fresh `view`.
 
 | Context `placement` / `surface` | Additional fields |
 | --- | --- |
 | `top-bar` / `session` | `sessionId`, `kind`, opaque `surfaceTarget`, readonly `view` |
 | `top-bar` / `plugin-view` | `pluginId`, `viewId` |
+| `input-card` / `session` | `sessionId`, `kind`, opaque `surfaceTarget`, readonly `view` |
 | `sidebar` / `sidebar` | None |
 | `graph` / `graph` | None |
 | `keyboard` / `session` | Same session fields, including a fresh readonly `view` |

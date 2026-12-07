@@ -28,6 +28,7 @@ export function placedPluginActions(plugins: readonly FrontendPlugin[], context:
 				if (context.surface === "session" && !placement.sessions?.includes(context.kind)) return [];
 				if (context.surface === "plugin-view" && (context.pluginId !== plugin.info.id || !placement.views?.includes(context.viewId))) return [];
 			}
+			if (placement.location === "input-card" && (context.placement !== "input-card" || !placement.sessions.includes(context.kind))) return [];
 			const action = plugin.actions.find(item => item.id === placement.actionId);
 			return action ? [{ key: `${plugin.info.id}/${placement.id}`, pluginId: plugin.info.id, action, busy: plugin.actionBusy.includes(action.id) }] : [];
 		});
@@ -56,7 +57,7 @@ function ActionButton({ item, context, captureContext, className, iconOnly = fal
 	onRun?: () => void;
 }) {
 	const { manager } = usePlugins();
-	return <Hint label={item.action.name} side={context.placement === "graph" ? "right" : "bottom"}>
+	return <Hint label={item.action.name} side={context.placement === "graph" ? "right" : context.placement === "input-card" ? "top" : "bottom"}>
 		<button type="button" role={menuItem ? "menuitem" : undefined} data-plugin-action={item.key} title={item.action.name} aria-label={item.action.name}
 			disabled={item.busy || pluginActionDisabled(item.action, context)} aria-busy={item.busy || undefined}
 			className={`${className} disabled:pointer-events-none disabled:opacity-40`}
@@ -94,6 +95,24 @@ export function PluginGraphActions() {
 		className={`lh-plugin-scroll lh-no-drag pointer-events-none absolute bottom-0 left-0 z-10 flex w-[3.25rem] flex-col gap-2 overflow-y-auto p-2 ${open ? "top-0" : "lh-plugin-graph-closed top-11"}`}>
 		{actions.map(item => <ActionButton key={item.key} item={item} context={GRAPH_CONTEXT} iconOnly
 			className="pointer-events-auto flex size-9 shrink-0 items-center justify-center rounded-xl border bg-card/85 text-muted-foreground shadow-lg backdrop-blur transition-colors hover:bg-accent hover:text-foreground" />)}
+	</div>;
+}
+
+/** Fork (owner, 2026-12-06): plugin buttons inside the open input card, next to
+ *  its submit button (icon + name, e.g. the Drawing Pad's "Draw"). Re-renders
+ *  with every plugin publish, so dynamic names and predicates stay current. */
+export function PluginInputCardActions({ readContext, captureContext }: {
+	readContext: () => Extract<PluginActionContext, { placement: "input-card" }> | undefined;
+	captureContext: () => PluginActionContext | undefined;
+}) {
+	const { snapshot } = usePlugins();
+	// Each render needs a new context: its lazy view getter caches a snapshot.
+	const context = readContext();
+	const actions = context ? placedPluginActions(snapshot.plugins, context) : [];
+	if (!context || !actions.length) return null;
+	return <div data-testid="plugin-input-card-actions" className="flex shrink-0 items-center gap-1">
+		{actions.map(item => <ActionButton key={item.key} item={item} context={context} captureContext={captureContext}
+			className="inline-flex h-9 max-w-40 items-center gap-1.5 rounded-[6px] border px-2.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground" />)}
 	</div>;
 }
 

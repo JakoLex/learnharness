@@ -7,7 +7,7 @@ matching type-only SDK.
 
 ## Public entry point
 
-A session top-bar action, or a shortcut action invoked on a session, receives readonly
+A session top-bar action, an input-card action, or a shortcut action invoked on a session, receives readonly
 `context.view: PluginSessionViewContext`. Keyboard invocations use `placement: "keyboard"`;
 see [action shortcuts](plugin-authoring.md#action-shortcuts) for opt-in and scope rules:
 

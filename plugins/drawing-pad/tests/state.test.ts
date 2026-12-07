@@ -81,11 +81,11 @@ it("camera position belongs to each session and resets only with a new sheet/pro
   sheets.setTool(state, "hand"); sheets.observePoses(state, ["p1", "p2"]);
   assert.deepEqual(state.pan, { x: 0, y: 0 }); assert.equal(state.tool, "pen");
 });
-it("color changes recolor all held sheets and count as practice changes", () => {
+it("color changes recolor all held sheets but never count as practice changes (the export is always dark on white)", () => {
   const { sheets, state } = fixture("practice"); sheets.update(state, [stroke()]); sheets.accepted(sheets.capture(state)!);
   const other = sheets.session("b", "teaching"); sheets.create(other, blank); sheets.update(other, [stroke(50)]);
   const before = other.draft!.revision; sheets.setColor("#ff0000");
-  assert.equal(sheets.pending(state), true); assert.equal(other.draft!.revision, before + 1);
+  assert.equal(sheets.pending(state), false); assert.equal(other.draft!.revision, before + 1);
   assert.equal(sheets.capture(other)!.color, "#ff0000");
 });
 it("navigation reuse returns the same per-session sheet, never another session's ink", () => {
@@ -131,11 +131,11 @@ it("palette replacement merges into the newest strokes and preserves reference g
   assert.equal(before.draft.background, old.background); assert.equal(before.color, "#ffffff");
   sheets.accepted(before); assert.equal(state.draft!.strokes.length, 2);
 });
-it("background palette edits count as changed practice images even with identical configured ink", () => {
+it("background palette edits never count as changed practice images: the export is always dark ink on white", () => {
   const { sheets, state } = fixture("practice"); sheets.update(state, [stroke()]); sheets.accepted(sheets.capture(state)!);
   const draft = state.draft!;
   sheets.setPalette(sheets.color, "different-palette", new Map([[state, { id: draft.id, background: "new-reference", backgroundColor: "#202020" }]]));
-  assert.equal(sheets.pending(state), true); const next = state.draft;
+  assert.equal(sheets.pending(state), false); const next = state.draft;
   sheets.setPalette(sheets.color, "different-palette", new Map()); assert.equal(state.draft, next);
 });
 it("a late reference repaint cannot replace a new problem's sheet", () => {
@@ -158,7 +158,8 @@ it("accepted ink recolors only current-palette drafts, preserving older raster p
   assert.equal(captured.color, "#000000"); assert.equal(captured.draft.color, "#000000");
   const acceptedDraft = current.draft, beforeNoop = changes;
   sheets.setInkForPalette("#7654ab", "light"); assert.equal(current.draft, acceptedDraft); assert.equal(changes, beforeNoop);
-  sheets.accepted(captured); assert.equal(sheets.pending(current), true);
+  // Recoloring changes nothing that is sent, so accepting the older capture covers it.
+  sheets.accepted(captured); assert.equal(sheets.pending(current), false);
 });
 it("practice treats an identical redraw as new ink, but Undo back to the acknowledged stroke suppresses resending", () => {
   const { sheets, state } = fixture("practice"), original = stroke(10);
@@ -194,7 +195,7 @@ it("publishes the reason for every change: ink for strokes, camera for pan, tool
   sheets.accepted(sheets.capture(practice)!); assert.deepEqual(reasons, ["ink"]); reasons.length = 0;
   sheets.observePoses(practice, ["pose1"]); assert.deepEqual(reasons, ["sheet"]);
 });
-it("pending and signatures keep their meaning: undo to the sent drawing, missed erasers, and color changes", () => {
+it("pending and signatures keep their meaning: undo to the sent drawing, missed erasers, and color changes that change nothing sent", () => {
   const { sheets, state } = fixture("practice"), first = stroke(10);
   sheets.update(state, [first]); sheets.accepted(sheets.capture(state)!); assert.equal(sheets.pending(state), false);
   sheets.update(state, [first, stroke(50)]); assert.equal(sheets.pending(state), true);
@@ -202,5 +203,5 @@ it("pending and signatures keep their meaning: undo to the sent drawing, missed 
   const signature = sheets.signature(state);
   sheets.update(state, [...state.draft!.strokes, { tool: "eraser", points: [{ x: 400, y: 400, pressure: .5 }] }]);
   assert.equal(sheets.signature(state), signature, "an eraser that misses everything changes nothing"); assert.equal(sheets.pending(state), false);
-  sheets.setColor("#ff0000"); assert.notEqual(sheets.signature(state), signature); assert.equal(sheets.pending(state), true);
+  sheets.setColor("#ff0000"); assert.equal(sheets.signature(state), signature); assert.equal(sheets.pending(state), false);
 });

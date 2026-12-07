@@ -118,6 +118,10 @@ export type PluginActionContext = ({
 } & Exclude<PluginPageActionContext, {
     surface: "app";
 }>) | ({
+    placement: "input-card";
+} & Extract<PluginPageActionContext, {
+    surface: "session";
+}>) | ({
     placement: "keyboard";
 } & PluginPageActionContext) | {
     placement: "sidebar";
@@ -132,13 +136,17 @@ export type PluginActionContext = ({
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
-- [placement](#pluginactioncontext-placement) — 4 signatures/variants
+- [placement](#pluginactioncontext-placement) — 5 signatures/variants
 - [surface](#pluginactioncontext-surface) — 2 signatures/variants
 
 ### PluginActionContext placement
 
 ```ts
 placement: "top-bar";
+```
+
+```ts
+placement: "input-card";
 ```
 
 ```ts
@@ -180,18 +188,27 @@ export type PluginActionPlacement = {
     location: "top-bar";
     sessions?: ("teaching" | "practice")[];
     views?: string[];
+} | {
+    id: string;
+    actionId: string;
+    location: "input-card";
+    sessions: ("teaching" | "practice")[];
 };
 ```
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
-- [id](#pluginactionplacement-id) — 2 signatures/variants
-- [actionId](#pluginactionplacement-actionid) — 2 signatures/variants
-- [location](#pluginactionplacement-location) — 2 signatures/variants
-- [sessions](#pluginactionplacement-sessions)
+- [id](#pluginactionplacement-id) — 3 signatures/variants
+- [actionId](#pluginactionplacement-actionid) — 3 signatures/variants
+- [location](#pluginactionplacement-location) — 3 signatures/variants
+- [sessions](#pluginactionplacement-sessions) — 2 signatures/variants
 - [views](#pluginactionplacement-views)
 
 ### PluginActionPlacement id
+
+```ts
+id: string;
+```
 
 ```ts
 id: string;
@@ -211,6 +228,10 @@ actionId: string;
 actionId: string;
 ```
 
+```ts
+actionId: string;
+```
+
 ### PluginActionPlacement location
 
 ```ts
@@ -221,10 +242,18 @@ location: "sidebar" | "graph";
 location: "top-bar";
 ```
 
+```ts
+location: "input-card";
+```
+
 ### PluginActionPlacement sessions
 
 ```ts
 sessions?: ("teaching" | "practice")[];
+```
+
+```ts
+sessions: ("teaching" | "practice")[];
 ```
 
 ### PluginActionPlacement views

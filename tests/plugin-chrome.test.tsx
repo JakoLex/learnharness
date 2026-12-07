@@ -49,6 +49,16 @@ describe("explicit plugin chrome", () => {
 		assert.equal(placedPluginActions([p], own)[0]?.busy, true);
 	});
 
+	it("input-card placements show only in input cards of their session kinds (fork, owner 2026-12-06)", () => {
+		const p = plugin();
+		p.placements = [{ id: "card", actionId: "run", location: "input-card", sessions: ["teaching"] }, { id: "top", actionId: "run", location: "top-bar", sessions: ["teaching"] }];
+		const card = { ...session, placement: "input-card" } as const;
+		assert.deepEqual(placedPluginActions([p], card).map(item => item.key), ["fixture/card"]);
+		assert.deepEqual(placedPluginActions([p], session).map(item => item.key), ["fixture/top"]);
+		assert.equal(placedPluginActions([p], { ...card, kind: "practice" }).length, 0);
+		assert.equal(placedPluginActions([p], sidebar).length, 0);
+	});
+
 	it("disabled callbacks get the exact context, booleans work, broken predicates fail closed", () => {
 		const p = plugin().actions[0]!;
 		assert.equal(pluginActionDisabled(p, sidebar), false);

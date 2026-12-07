@@ -213,6 +213,9 @@ export type PluginPageActionContext =
 	| { surface: "app"; pathname: string };
 export type PluginActionContext =
 	| ({ placement: "top-bar" } & Exclude<PluginPageActionContext, { surface: "app" }>)
+	/** Fork: a button inside the open input card (question,
+	 *  free recall, ask, plugin question, practice problem), next to its submit. */
+	| ({ placement: "input-card" } & Extract<PluginPageActionContext, { surface: "session" }>)
 	| ({ placement: "keyboard" } & PluginPageActionContext)
 	| { placement: "sidebar"; surface: "sidebar" }
 	| { placement: "graph"; surface: "graph" };
@@ -232,7 +235,8 @@ export interface PluginAction {
 /** Registration alone never creates chrome. Each placement is explicit. */
 export type PluginActionPlacement =
 	| { id: string; actionId: string; location: "sidebar" | "graph" }
-	| { id: string; actionId: string; location: "top-bar"; sessions?: ("teaching" | "practice")[]; views?: string[] };
+	| { id: string; actionId: string; location: "top-bar"; sessions?: ("teaching" | "practice")[]; views?: string[] }
+	| { id: string; actionId: string; location: "input-card"; sessions: ("teaching" | "practice")[] };
 export type PluginSettingsRegistration = PluginView["mount"] | import("./plugin-ui.ts").PluginSettingsSchema;
 export interface PluginCodeBlockProps {
 	language: string;

@@ -93,6 +93,14 @@ export async function activate(ctx: PluginFrontendContext): Promise<() => void> 
     },
     run(context) { if (context.surface === "session") toggle(context); },
   };
+  // Fork: the same Draw inside the open input card, next to
+  // its submit button. No shortcut of its own (the top-bar action owns it);
+  // a pending drawing reads "Draw •" there.
+  const cardAction: PluginAction = {
+    id: "card-draw", icon: PEN,
+    get name() { return action.name === "Draw" ? "Draw" : "Draw •"; },
+    run(context) { if (context.surface === "session") toggle(context); },
+  };
   function editingPad(context: PluginActionContext): MountedSheet | undefined {
     if (disposed || ctx.signal.aborted || context.surface !== "session" || !open || open.closed ||
       open.session.id !== context.sessionId || open.session.kind !== context.kind) return;
@@ -212,6 +220,8 @@ export async function activate(ctx: PluginFrontendContext): Promise<() => void> 
     cleanups.push(ctx.registerAction(toggleToolsAction));
     cleanups.push(ctx.registerAction(handAction));
     cleanups.push(ctx.placeAction({ id: "session-draw", actionId: "draw", location: "top-bar", sessions: ["teaching", "practice"] }));
+    cleanups.push(ctx.registerAction(cardAction));
+    cleanups.push(ctx.placeAction({ id: "card-draw", actionId: "card-draw", location: "input-card", sessions: ["teaching", "practice"] }));
     cleanups.push(ctx.registerSubmissionInterceptor({
       id: "drawing", priority: 0,
       hasPendingInput(target) {

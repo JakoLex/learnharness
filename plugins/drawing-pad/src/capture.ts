@@ -2,7 +2,7 @@ import { toSvg } from "html-to-image";
 import { abortable, frame } from "./abort.ts";
 import { paintInk } from "./strokes.ts";
 import { referenceFontCSS } from "./fonts.ts";
-import { exportBounds, exportRaster, referenceBounds } from "./geometry.ts";
+import { exportBounds, exportRaster } from "./geometry.ts";
 import type { Capture, Draft } from "./state.ts";
 
 export function hasVisibleInk(canvas: HTMLCanvasElement): boolean {
@@ -87,29 +87,25 @@ export async function captureBackground(root: HTMLElement | undefined, slots: re
   if (!raster.startsWith("data:image/png;base64,")) throw new Error("Could not capture the complete question reference.");
   return { background: raster, backgroundColor: background, width, height, pixelRatio };
 }
-/** Freeze both layers from one immutable attempt snapshot. No toolbar/chrome. */
+/** Export colors: always dark ink on white paper,
+ * whatever the app theme — the model reads the learner's working, not the UI. */
+export const EXPORT_PAPER = "#ffffff";
+export const EXPORT_INK = "#000000";
+/** Freeze the ink from one immutable attempt snapshot: only the strokes, tightly
+ * cropped, never the question reference or any toolbar/chrome. */
 export async function exportSheet(captured: Capture, signal: AbortSignal): Promise<{ type: "image"; mimeType: "image/png"; data: string }> {
   signal.throwIfAborted();
   const draft = captured.draft;
-  const bounds = exportBounds(draft.width, draft.height, draft.strokes);
+  const bounds = exportBounds(draft.strokes);
   if (!bounds) throw new Error("No visible ink could be captured. Your drawing has been kept.");
   const raster = exportRaster(bounds, draft.pixelRatio, captured.imageScale);
   const ink = document.createElement("canvas"); ink.width = raster.width; ink.height = raster.height;
-  paintInk(ink, bounds.width, bounds.height, draft.strokes, captured.color, { x: -bounds.x, y: -bounds.y });
+  paintInk(ink, bounds.width, bounds.height, draft.strokes, EXPORT_INK, { x: -bounds.x, y: -bounds.y });
   if (!hasVisibleInk(ink)) throw new Error("No visible ink could be captured at the export resolution. Your drawing has been kept.");
   const combined = document.createElement("canvas"); combined.width = raster.width; combined.height = raster.height;
   const context = combined.getContext("2d");
   if (!context) throw new Error("Could not export your drawing. Your drawing has been kept.");
-  context.fillStyle = draft.backgroundColor; context.fillRect(0, 0, combined.width, combined.height);
-  if (draft.background) {
-    const image = new Image(); image.src = draft.background;
-    await abortable(image.decode(), signal);
-    const reference = referenceBounds(draft.width, draft.height);
-    const sx = raster.width / bounds.width, sy = raster.height / bounds.height;
-    context.setTransform(sx, 0, 0, sy, -bounds.x * sx, -bounds.y * sy);
-    context.drawImage(image, reference.x, reference.y, reference.width, reference.height);
-    context.resetTransform();
-  }
+  context.fillStyle = EXPORT_PAPER; context.fillRect(0, 0, combined.width, combined.height);
   context.drawImage(ink, 0, 0);
   signal.throwIfAborted();
   const data = combined.toDataURL("image/png").split(",")[1];

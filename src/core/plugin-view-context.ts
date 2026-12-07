@@ -63,12 +63,16 @@ export function capturePluginSessionView(source: SessionViewSource): PluginSessi
   const { input, ...rest } = source;
   if (input.type === "unavailable") return freeze(structuredClone(source)) as unknown as PluginSessionViewContext;
   const { surfaceTarget, ...data } = input;
-  const copy = freeze(structuredClone({ ...rest, input: data }));
-  return Object.freeze({ ...copy, input: Object.freeze({ ...copy.input, surfaceTarget }) }) as PluginSessionViewContext;
+  // Plain records here: the deep-readonly view type is applied once by the
+  // final cast (spreading the deep type exceeded TypeScript's instantiation depth).
+  const copy = freeze(structuredClone({ ...rest, input: data })) as unknown as { input: Record<string, unknown> } & Record<string, unknown>;
+  return Object.freeze({ ...copy, input: Object.freeze({ ...copy.input, surfaceTarget }) }) as unknown as PluginSessionViewContext;
 }
 /** Lazy for render-time disabled predicates; the chrome forces a fresh capture on click. */
-export function createPluginSessionActionContext(base: Omit<Extract<PluginActionContext, { surface: "session"; placement: "top-bar" }>, "view">,
-  read: () => SessionViewSource): Extract<PluginActionContext, { surface: "session"; placement: "top-bar" }> {
+type SessionActionContext<P extends string> = Extract<PluginActionContext, { surface: "session"; placement: P }>;
+export function createPluginSessionActionContext(base: Omit<SessionActionContext<"top-bar">, "view">, read: () => SessionViewSource): SessionActionContext<"top-bar">;
+export function createPluginSessionActionContext(base: Omit<SessionActionContext<"input-card">, "view">, read: () => SessionViewSource): SessionActionContext<"input-card">;
+export function createPluginSessionActionContext(base: Omit<SessionActionContext<"top-bar" | "input-card">, "view">, read: () => SessionViewSource): SessionActionContext<"top-bar" | "input-card"> {
   let snapshot: PluginSessionViewContext | undefined;
-  return { ...base, get view() { return snapshot ??= capturePluginSessionView(read()); } };
+  return { ...base, get view() { return snapshot ??= capturePluginSessionView(read()); } } as SessionActionContext<"top-bar" | "input-card">;
 }

@@ -64,9 +64,11 @@ export interface PracticeDockProps {
 	 *  and say so in the hint row. The server registry is the real gate;
 	 *  this is the affordance. */
 	compactionRunning?: boolean;
+	/** Fork (owner, 2026-12-06): plugin buttons (e.g. Draw) next to Submit. */
+	cardActions?: ReactNode;
 }
 
-export function PracticeDock({ viewReader, problemCallId, input, expanded, onExpand, onSubmit, onPrepareSubmission, customInput, hasPendingInput = false, preparing = false, onEscape, compactionRunning = false }: PracticeDockProps) {
+export function PracticeDock({ viewReader, problemCallId, input, expanded, onExpand, onSubmit, onPrepareSubmission, customInput, hasPendingInput = false, preparing = false, onEscape, compactionRunning = false, cardActions }: PracticeDockProps) {
 	const controller = useOptionalInteractionLayers();
 	const rootRef = useRef<HTMLElement>(null);
 	const [nativeThinking, setNativeThinking] = useState("");
@@ -210,15 +212,16 @@ export function PracticeDock({ viewReader, problemCallId, input, expanded, onExp
 				    one p-1 row. Corner radii concentric: shell 16 − m-1.5 (6) =
 				    field 10 − p-1 (4) = button 6. */}
 				<div className="flex items-center justify-between gap-2 p-1">
-					<span aria-hidden className="pl-1.5 text-xs text-muted-foreground">
+					<span aria-hidden className={`pl-1.5 text-xs text-muted-foreground${cardActions ? " max-sm:hidden" : ""}`}>
 						{compactionRunning ? <>compacting session… <span className="text-destructive">please wait</span></> : "↵ submits · ⇧↵ newline"}
 					</span>
+					{cardActions && <div className="ml-auto flex items-center">{cardActions}</div>}
 					<Button
 						type="button"
 						data-testid="practice-send"
 						disabled={(customInput ? !customInput.ready : (!thinking.trim() && !hasPendingInput)) || compactionRunning || preparing}
 						onClick={() => submit()}
-						className="ml-auto h-9 rounded-[6px] px-3.5 text-sm font-medium"
+						className={`${cardActions ? "" : "ml-auto "}h-9 rounded-[6px] px-3.5 text-sm font-medium`}
 					>
 						{customInput ? "Submit" : "Submit thinking"}
 					</Button>

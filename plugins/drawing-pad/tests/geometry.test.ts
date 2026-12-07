@@ -18,10 +18,10 @@ it("reference bottom remains 24px above the viewport edge, independent of height
   }
 });
 it("bottom anchoring changes only the camera, never reference/export world bounds", () => {
-  const history = [pen(-100, 300)]; const before = exportBounds(670, 250, history);
+  const history = [pen(-100, 300)]; const before = exportBounds(history);
   assert.deepEqual(viewOrigin(1000, 700, { x: 90, y: -120 }, 250), { x: 590, y: 431 });
   assert.deepEqual(viewOrigin(1400, 900, { x: 90, y: -120 }, 250), { x: 790, y: 631 });
-  assert.deepEqual(exportBounds(670, 250, history), before);
+  assert.deepEqual(exportBounds(history), before);
 });
 it("ink bounds include dot pressure and negative/remote coordinates", () => {
   assert.deepEqual(inkBounds([pen(-2000, 3000, 1)]), { x: -2002.25, y: 2997.75, width: 4.5, height: 4.5 });
@@ -30,11 +30,11 @@ it("bounds include both endpoints and full radius of each variable-pressure segm
   assert.deepEqual(inkBounds([{ tool: "pen", points: [{ x: -20, y: 10, pressure: 0 }, { x: 200, y: -100, pressure: 1 }] }]),
     { x: -21.5, y: -101.5, width: 223, height: 113 });
 });
-it("export is the union of complete reference and visible ink plus existing margin", () => {
-  assert.deepEqual(exportBounds(600, 200, [pen(1000, -500)]), { x: -324, y: -526, width: 1350, height: 650 });
+it("export is only the visible ink plus the existing margin; the reference never enlarges it", () => {
+  assert.deepEqual(exportBounds([pen(1000, -500)]), { x: 974, y: -526, width: 52, height: 52 });
 });
 it("blank references export only the minimal ink region, not the origin or viewport", () => {
-  assert.deepEqual(exportBounds(0, 0, [pen(-2000, 3000)]), { x: -2026, y: 2974, width: 52, height: 52 });
+  assert.deepEqual(exportBounds([pen(-2000, 3000)]), { x: -2026, y: 2974, width: 52, height: 52 });
 });
 it("export raster preserves ordinary density and uniformly downsamples large crops", () => {
   assert.deepEqual(exportRaster({ x: -500, y: -100, width: 800, height: 500 }, 2, 100), { width: 1600, height: 1000 });
@@ -55,8 +55,8 @@ it("impossible export bounds fail closed before bitmap allocation", () => {
 });
 it("erased distant strokes do not expand the crop and Undo restores their bounds", () => {
   const far = pen(-100000, 4000), near = pen(0, 0), erase: Stroke = { tool: "eraser", points: far.points };
-  assert.deepEqual(exportBounds(0, 0, [far, near, erase]), { x: -26, y: -26, width: 52, height: 52 });
-  assert.ok(exportBounds(0, 0, [far, near])!.width > 100000);
-  assert.equal(exportBounds(600, 200, [far, erase]), undefined);
+  assert.deepEqual(exportBounds([far, near, erase]), { x: -26, y: -26, width: 52, height: 52 });
+  assert.ok(exportBounds([far, near])!.width > 100000);
+  assert.equal(exportBounds([far, erase]), undefined);
   assert.equal(inkBounds([]), undefined);
 });

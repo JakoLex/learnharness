@@ -114,8 +114,10 @@ export class Sheets {
     if (!draft?.hasInk) return "";
     const cached = this.signatures.get(draft);
     if (cached !== undefined) return cached;
-    const ink = inkSignature(draft.strokes, draft.color);
-    const signature = ink ? `${draft.id}:${draft.palette ?? ""}:${ink}` : "";
+    // The export is always dark ink on white (capture.ts), so the theme's
+    // palette and ink color never change what would be sent.
+    const ink = inkSignature(draft.strokes, "export");
+    const signature = ink ? `${draft.id}:${ink}` : "";
     this.signatures.set(draft, signature);
     return signature;
   }

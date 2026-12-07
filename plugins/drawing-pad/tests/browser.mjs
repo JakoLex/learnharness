@@ -131,8 +131,10 @@ try {
       options: [{ value: "b", label: "$9$" }, { value: "a", label: "$6$" }], occurrence: { messageId: "mq", contentIndex: 0, toolCallId: "q", toolName: "quiz" } },
     draft: { text: "NEVER CAPTURE LEARNER DRAFT", values: ["a"], thinking: "private thinking" } };
   assert.deepEqual((await call("actions")).map(action => [action.id, action.shortcut?.defaultBinding]),
-    [["draw", "mod+shift+d"], ["undo", "mod+z"], ["toggle-pen-eraser", "mod+shift+e"], ["hand", "mod+shift+h"]]);
+    [["draw", "mod+shift+d"], ["undo", "mod+z"], ["toggle-pen-eraser", "mod+shift+e"], ["hand", "mod+shift+h"], ["card-draw", undefined]]);
   assert.deepEqual(await run(() => window.fixture.placement.sessions), ["teaching", "practice"]); assert.equal(await label(), "Draw");
+  assert.deepEqual(await run(() => window.fixture.placements.map(p => [p.location, p.actionId, p.sessions])),
+    [["top-bar", "draw", ["teaching", "practice"]], ["input-card", "card-draw", ["teaching", "practice"]]]);
   assert.equal(await run(() => window.fixture.saved().imageScale), 50);
   await setScale(100);
   group("public action placement, default 50 percent scale, and accepted scale preference changes");
@@ -210,17 +212,17 @@ try {
     const image = new Image(); image.src = `data:image/png;base64,${data}`; await image.decode();
     const canvas = document.createElement("canvas"); canvas.width = image.width; canvas.height = image.height;
     const c = canvas.getContext("2d"); c.drawImage(image, 0, 0); const p = c.getImageData(0, 0, canvas.width, canvas.height).data;
-    let referencePixels = 0, whitePixels = 0, toolbarPixels = 0;
-    for (let y = 0; y < canvas.height; y++) for (let x = 0; x < canvas.width; x++) {
-      const i = (y * canvas.width + x) * 4, nonBackground = p[i] !== 20 || p[i + 1] !== 20 || p[i + 2] !== 20;
-      if (y < 24 && nonBackground) toolbarPixels++;
-      if (y >= 24 && nonBackground && !(p[i] === 255 && p[i + 1] === 255 && p[i + 2] === 255)) referencePixels++;
+    let colored = 0, whitePixels = 0, blackPixels = 0;
+    for (let i = 0; i < p.length; i += 4) {
+      if (p[i] !== p[i + 1] || p[i + 1] !== p[i + 2]) colored++;
       if (p[i] === 255 && p[i + 1] === 255 && p[i + 2] === 255 && p[i + 3] === 255) whitePixels++;
+      if (p[i] === 0 && p[i + 1] === 0 && p[i + 2] === 0 && p[i + 3] === 255) blackPixels++;
     }
-    return { referencePixels, whitePixels, toolbarPixels };
+    return { colored, whitePixels, blackPixels, corner: [...p.slice(0, 4)] };
   }, images(accepted)[0].data);
-  assert.ok(bitmap.referencePixels > 100); assert.ok(bitmap.whitePixels > 100); assert.equal(bitmap.toolbarPixels, 0);
-  group("teaching refusal/cancel retention, real PNG export, acceptance clears");
+  // Ink only on paper: white corner, black strokes, no tinted reference/toolbar pixels.
+  assert.deepEqual(bitmap.corner, [255, 255, 255, 255]); assert.ok(bitmap.whitePixels > 100); assert.ok(bitmap.blackPixels > 100); assert.equal(bitmap.colored, 0);
+  group("teaching refusal/cancel retention, real ink-only PNG export on white, acceptance clears");
 
   await stroke(); await call("submit", { defer: true }); await stroke(-.2); const newer = await ink(); await call("ack");
   assert.equal(await ink(), newer); assert.equal(await label(), "Draw (unsent)");
@@ -304,7 +306,7 @@ try {
   group("failed poses retain work; an accepted new problem closes/resets and reopens fresh");
 
   await stroke(); await call("submit"); await setInk("dark", "#12AB34");
-  assert.equal(await label(), "Draw (unsent)");
+  assert.equal(await label(), "Draw", "an ink-color change never changes the black-on-white export, so nothing is unsent");
   assert.deepEqual(await inkRGB(), [18, 171, 52]);
   await call("showSettings"); await page.$eval("#dark-ink", field => { field.focus(); field.select(); }); await page.keyboard.type("#abc"); await page.click("#blur-target");
   assert.equal(await run(() => window.fixture.saved().darkInkColor), "#12ab34"); assert.match(await run(() => document.querySelector("#setting-error").textContent), /six-digit/);
@@ -366,16 +368,16 @@ try {
 
   await call("setHistory", "export-race", pose("race1"));
   await call("navigate", "export-race", "practice", { ...problem, problem: { statement: "Export race $1+1$.", occurrence: occurrence("race1") } });
-  await open(); await stroke(-.35); await run(() => { window.fixture.holdDecode = true; window.fixture.pendingSubmission = window.fixture.submit(); });
-  await page.waitForFunction(() => window.fixture.pendingDecodes() > 0);
+  // The ink-only export no longer decodes a reference image, so there is no
+  // async export window left to race; the reset rule itself still holds.
+  await open(); await stroke(-.35);
   await call("setHistory", "export-race", [...pose("race1"), { role: "assistant", id: "mcc", content: [{ type: "toolCall", id: "cc", name: "conclude", arguments: {} }] },
     { role: "toolResult", toolCallId: "cc", toolName: "conclude" }, ...pose("race2")]);
   await call("setInput", { ...problem, problem: { statement: "Next problem $2+2$.", occurrence: occurrence("race2") } });
   await call("event", "turn-settled"); await page.waitForFunction(() => !document.querySelector("#pad"));
-  await run(() => { window.fixture.holdDecode = false; window.fixture.releaseDecodes(); });
-  const staleExport = await run(() => window.fixture.pendingSubmission); assert.match(staleExport.error, /sheet was reset/);
+  const afterReset = await call("submit"); assert.equal(images(afterReset).length, 0);
   await open(); assert.equal(await ink(), 0); await stroke(); result = await call("submit"); assert.equal(images(result).length, 1);
-  group("a new accepted problem during async export cannot deliver the previous problem's drawing");
+  group("a new accepted problem resets the sheet: the previous problem's drawing is never delivered");
 
   await page.screenshot({ path: path.join(evidence, "retained-practice-sheet.png") });
 
@@ -503,7 +505,8 @@ try {
   await call("replayContent"); await waitForSheet(); assert.deepEqual(await refPosition(), movedReference);
   assert.equal(images(await call("submit", { accept: false }))[0].data, initialWorldImage);
   await panBy(-200, 100);
-  for (let i = 0; i < 4; i++) await panBy(400, 0);
+  // Ink-only crops no longer include the reference: pan one step further so the crop still exceeds the cap.
+  for (let i = 0; i < 5; i++) await panBy(400, 0);
   assert.equal(await ink(), 0); assert.equal(await label(), "Draw (unsent)");
   assert.equal(images(await call("submit", { accept: false }))[0].data, initialWorldImage, "off-screen ink is still exported");
   await button("Pen"); await stroke();
@@ -513,7 +516,7 @@ try {
   await button("Eraser"); await stroke(); assert.equal(images(await call("submit", { accept: false }))[0].data, initialWorldImage);
   await button("Undo"); assert.equal(images(await call("submit", { accept: false }))[0].data, expandedImage);
   group("remote ink erases/undoes at fixed scale and a large complete crop downsamples to 2000 pixels");
-  await button("Hand"); for (let i = 0; i < 4; i++) await panBy(-400, 0);
+  await button("Hand"); for (let i = 0; i < 5; i++) await panBy(-400, 0);
   assert.ok(await ink() > 0); assert.equal(images(await call("submit", { accept: false }))[0].data, expandedImage);
   await button("Clear"); assert.equal(await ink(), 0); assert.equal(images(await call("submit", { accept: false })).length, 0);
   await button("Pen");
@@ -922,7 +925,12 @@ try {
       }
       return { corner: [...rgba.slice(0, 4)], ink, reference };
     }, data, inkColor, foreground);
-    assert.deepEqual(pixels.corner, [...background, 255]); assert.ok(pixels.ink > 100); assert.ok(pixels.reference >= 20, `Reference foreground pixels: ${JSON.stringify(pixels)}`);
+    // Fork: whatever the theme, the export is paper — white
+    // ground, black ink, and never the question reference (its foreground color
+    // can only appear by chance on an antialiased gray edge, never as text).
+    void background;
+    assert.deepEqual(pixels.corner, [255, 255, 255, 255]); assert.ok(pixels.ink > 100, `Black ink pixels: ${JSON.stringify(pixels)}`);
+    assert.ok(pixels.reference < 10, `Reference foreground pixels: ${JSON.stringify(pixels)}`);
   };
   const changeTheme = async (mode, colors) => {
     const previous = await bg(); await call("setTheme", mode, colors);
@@ -935,7 +943,7 @@ try {
   assert.equal(await run(() => matchMedia("(prefers-color-scheme: light)").matches && document.documentElement.classList.contains("dark")), true);
   assert.deepEqual(await inkRGB(), [255, 255, 255]);
   const darkDefaultPNG = images(await call("submit", { accept: false }))[0].data;
-  await assertPalettePNG(darkDefaultPNG, [20, 20, 20], [255, 255, 255], [230, 230, 230]);
+  await assertPalettePNG(darkDefaultPNG, [20, 20, 20], [0, 0, 0], [230, 230, 230]);
   group("app dark mode uses default WHITE ink and dark PNG palette even when the OS prefers light");
 
   await panBy(100, -60, "right");
@@ -964,15 +972,15 @@ try {
   await setInk("light", "#7654AB"); assert.deepEqual(await inkRGB(), [118, 84, 171]);
   assert.deepEqual(await run(() => window.fixture.calls.filter(call => call.name === "set-ink-color").slice(-2).map(call => call.value)),
     [{ darkInkColor: "#12ab34" }, { lightInkColor: "#7654AB" }]);
-  await assertPalettePNG(images(await call("submit", { accept: false }))[0].data, [239, 241, 245], [118, 84, 171], [76, 79, 105]);
+  await assertPalettePNG(images(await call("submit", { accept: false }))[0].data, [239, 241, 245], [0, 0, 0], [76, 79, 105]);
   await changeTheme("dark"); assert.deepEqual(await inkRGB(), [18, 171, 52]); await assertOriginalRetained();
   assert.deepEqual(await run(() => [window.fixture.saved().darkInkColor, window.fixture.saved().lightInkColor]), ["#12ab34", "#7654ab"]);
-  await assertPalettePNG(images(await call("submit", { accept: false }))[0].data, [20, 20, 20], [18, 171, 52], [230, 230, 230]);
+  await assertPalettePNG(images(await call("submit", { accept: false }))[0].data, [20, 20, 20], [0, 0, 0], [230, 230, 230]);
   group("dark/light ink preferences save independently, normalize, and select the active app mode on held ink");
 
   await changeTheme("dark", { background: "#202838", foreground: "#f0eadb", card: "#293245", border: "#506077", "muted-foreground": "#b0b8ca" });
   await assertOriginalRetained();
-  await assertPalettePNG(images(await call("submit", { accept: false }))[0].data, [32, 40, 56], [18, 171, 52], [240, 234, 219]);
+  await assertPalettePNG(images(await call("submit", { accept: false }))[0].data, [32, 40, 56], [0, 0, 0], [240, 234, 219]);
   const themedPNG = images(await call("submit", { accept: false }))[0].data;
   await close(); await open(); assert.deepEqual(await refPosition(), themedPosition); assert.deepEqual(await inkGeometry(), themedGeometry);
   assert.equal(images(await call("submit", { accept: false }))[0].data, themedPNG);

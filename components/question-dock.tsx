@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { ViewReaderRef, NativeQuestionViewState } from "./session-view-readers";
 import { ArrowDownIcon, ChevronRightIcon, PlayIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -248,6 +248,8 @@ export interface QuestionDockProps {
 	layoutRequest?: QuestionLayoutRequest | null;
 	/** Reports the solved layout (null when off or unmounted). */
 	onLayout?: (layout: QuestionLayout | null) => void;
+	/** Fork (owner, 2026-12-06): plugin buttons (e.g. Draw) next to Submit. */
+	cardActions?: ReactNode;
 }
 
 export function QuestionDock({
@@ -271,6 +273,7 @@ export function QuestionDock({
 	workingRef,
 	layoutRequest,
 	onLayout,
+	cardActions,
 }: QuestionDockProps) {
 	// The probe-phase names (owner, 2026-10-09) canonicalize onto their
 	// teach twins for every dock concern — parse dispatch, labels, kinds:
@@ -328,6 +331,7 @@ export function QuestionDock({
 					workingRef={workingRef}
 					dictationClaim={dictationClaim}
 					compactionRunning={compactionRunning}
+					cardActions={cardActions}
 					layoutRequest={layoutRequest}
 					onLayout={onLayout}
 				/>
@@ -425,6 +429,7 @@ function QuestionDockForm({
 	workingRef,
 	layoutRequest,
 	onLayout,
+	cardActions,
 }: Omit<QuestionDockProps, "expanded" | "onExpand" | "reveal">) {
 	const kind = toolQuestionKind(toolName);
 	const controller = useOptionalInteractionLayers();
@@ -1258,13 +1263,14 @@ function QuestionDockForm({
 						/>
 					)}
 					<div className={QC_FIELD_FOOT}>
-						<span aria-hidden className={QC_FIELD_HINT}>
+						<span aria-hidden className={cn(QC_FIELD_HINT, cardActions ? "max-sm:hidden" : undefined)}>
 								{compactionRunning ? <>compacting session… <span className="text-destructive">please wait</span></> : "↵ submits · ⇧↵ newline"}
 						</span>
+						{cardActions && <div className="ml-auto flex items-center">{cardActions}</div>}
 						<Button
 							type="submit"
 							disabled={!canSubmit || compactionRunning || preparing}
-							className={QC_SUBMIT}
+							className={cardActions ? cn(QC_SUBMIT, "ml-0") : QC_SUBMIT}
 						>
 							Submit answer
 						</Button>
