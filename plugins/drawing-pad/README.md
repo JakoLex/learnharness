@@ -22,14 +22,18 @@ fence names. Do not install this build into a Community `plugins/drawing-pad/` f
   visible ink is eligible for the next learner content submission in that session.
   X/Escape closes without sending or discarding. The normal top-bar overflow applies.
 - **Answer from the pad.** While an input card is open, a bar at the bottom of the pad
-  shows that card's answer (host `mountAnswerControls`). Collapsed: the chosen answer, the
-  confidence and **Send**. Expanded: the options, **I don't know** and the confidence
-  slider. Free text, practice and custom editors: **Send** only. Pad and card share one
+  shows that card's question and answer (host `mountAnswerControls`). Collapsed: the
+  question as one line, the chosen answer, the confidence and **Send**. Expanded: the whole
+  question, the options, **I don't know** and the confidence slider. Free text, practice
+  and custom editors: the question and **Send**. Pad and card share one
   state — a choice in the pad is the card's choice — and Send uses the card's own submit,
   so the drawing attaches as usual. The pad closes once the answer is accepted; a refused
   Send keeps it open. No keyboard shortcut sends from the pad. A choice can be sent
   without ink.
-- A revealed, available built-in question shows question/context/options in the host's
+- With the host's answer controls (current LearnHarness) the sheet starts blank: the
+  question, its details, the options and **Send** sit in the bar at the bottom instead
+  (collapsed: the question as one line, the chosen answer, the confidence and Send).
+  On a host without them, a revealed, available built-in question shows question/context/options in the host's
   actual order. A native practice problem shows its statement. Public `mountMarkdown`
   preserves the host's Markdown/math rendering. Unrevealed questions, custom question
   or problem tools, unavailable input, and ordinary input start blank. No answer keys,

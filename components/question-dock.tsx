@@ -655,6 +655,8 @@ function QuestionDockForm({
 	// shows and edits THIS state and sends through submitFrom.
 	const answerSnapshot: AnswerControllerSnapshot | null = publishAnswer ? {
 		id: `question:${qd.id}`,
+		question: qd.question,
+		...(qd.context ? { context: qd.context } : {}),
 		kind: qd.mode === "text" ? "send" : "choice",
 		multi: qd.mode === "multi-select",
 		options: qd.mode === "text" ? [] : qd.options.map((option, index) => ({

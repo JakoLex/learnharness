@@ -35,9 +35,12 @@ export function mountSheet(container: HTMLElement, ctx: PluginFrontendContext, s
   canvas.setAttribute("aria-label", "Draw with a mouse or pen; pan with Hand or a right mouse drag");
   const status = document.createElement("div"); status.className = "drawing-pad-status"; status.setAttribute("role", "status");
   paper.append(background, canvas); viewport.append(paper, status); root.append(toolbar, viewport); container.append(root);
-  // The card's answer (host widget): choose and Send without leaving the pad.
-  // Hosts without the widget simply show no bar.
-  if (answer && typeof ctx.ui.mountAnswerControls === "function") {
+  // The card's answer (host widget): the question, its options and Send at the
+  // bottom of the pad. The sheet itself then starts blank (owner choice: the
+  // question moves from the background into the bar). Hosts without the widget
+  // keep the frozen question reference behind the ink and show no bar.
+  const answerBar = !!answer && typeof ctx.ui.mountAnswerControls === "function";
+  if (answer && answerBar) {
     const bar = document.createElement("div"); bar.className = "drawing-pad-answer"; root.append(bar);
     ctx.ui.mountAnswerControls(bar, { target: answer.target, onSubmitted: accepted => {
       // The submission interceptor already flushed and captured the ink.
@@ -315,7 +318,7 @@ export function mountSheet(container: HTMLElement, ctx: PluginFrontendContext, s
       await frame(signal);
       signal.throwIfAborted();
       const width = viewport.clientWidth, height = viewport.clientHeight;
-      const content = referenceFor(input);
+      const content = answerBar ? undefined : referenceFor(input);
       let slots: HTMLElement[] = [];
       if (content) {
         reference = document.createElement("div"); reference.className = "drawing-pad-reference";

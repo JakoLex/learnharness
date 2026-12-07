@@ -123,12 +123,17 @@ const ctx = {
   ui: {
     mountButton: handleButton,
     // Step C: records the answer-bar mount (no host card in this fixture).
-    mountAnswerControls(container, props, options) {
-      const record = { props, sameTarget: props.target === target, container, disposed: false };
-      (window.fixture.answerControls ??= []).push(record);
-      const dispose = () => { record.disposed = true; };
-      options.signal.addEventListener("abort", dispose, { once: true });
-      return { update(next) { record.props = { ...record.props, ...next }; }, dispose };
+    // Opt-in (window.fixture.answerBar): the other groups exercise a host
+    // without the widget, where the question reference stays behind the ink.
+    get mountAnswerControls() {
+      if (!window.fixture.answerBar) return undefined;
+      return (container, props, options) => {
+        const record = { props, sameTarget: props.target === target, container, disposed: false };
+        (window.fixture.answerControls ??= []).push(record);
+        const dispose = () => { record.disposed = true; };
+        options.signal.addEventListener("abort", dispose, { once: true });
+        return { update(next) { record.props = { ...record.props, ...next }; }, dispose };
+      };
     },
     mountMarkdown(container, props, options) {
       markdownLog.push(props.text);

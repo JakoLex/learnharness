@@ -133,7 +133,7 @@ export function PracticeDock({ viewReader, problemCallId, input, expanded, onExp
 	// Fork (owner, 2026-12-06, Drawing Pad step C): the pad's bar sends this
 	// card (practice thinking or a plugin problem's editor) — Send only.
 	const canSend = customInput ? customInput.ready : thinking.trim().length > 0 || hasPendingInput || fieldImages.images.length > 0;
-	usePublishAnswerController({ id: `problem:${problemCallId}`, kind: "send", multi: false, options: [], canSubmit: canSend, busy: preparing || compactionRunning },
+	usePublishAnswerController({ id: `problem:${problemCallId}`, question: input.statement, kind: "send", multi: false, options: [], canSubmit: canSend, busy: preparing || compactionRunning },
 		{ ...SEND_ONLY_ACTIONS, submit: submitFrom });
 
 	/* ENTER SUBMITS FROM ANYWHERE (owner round 6, 2026-10-05): dictation

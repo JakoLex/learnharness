@@ -24,6 +24,11 @@ export interface AnswerControllerSnapshot {
 	/** Which card this is (question / problem identity): the bar knows its
 	 *  submission was accepted when the card it sent from goes away. */
 	id: string;
+	/** The question or problem statement (Markdown, math allowed): the bar
+	 *  shows it, so a surface over the card need not show it itself. */
+	question: string;
+	/** Optional details under the question. */
+	context?: string;
 	/** "choice": options to click (quiz / ask with options). "send": the
 	 *  card's own field is the answer (free text, practice, plugin editors). */
 	kind: "choice" | "send";

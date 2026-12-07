@@ -197,17 +197,22 @@ try {
   assert.equal(await ink(), 0, "clicking a tool does not also draw beneath it"); await page.click('.drawing-pad-tools button[aria-label="Pen"]');
   group("compact top-left controls reserve no row: full-surface top strip/padding draw while buttons remain clickable");
 
+  const markdownBefore = await run(() => window.fixture.markdownLog.length);
+  await close(); await run(() => { window.fixture.answerBar = true; }); await open();
   const answerBar = await run(() => {
     const live = (window.fixture.answerControls ?? []).filter(record => !record.disposed), bar = document.querySelector(".drawing-pad-answer");
     return { live: live.length, sameTarget: live[0]?.sameTarget, container: !!bar && live[0]?.container === bar,
       last: bar === document.querySelector(".drawing-pad-root").lastElementChild };
   });
   assert.deepEqual(answerBar, { live: 1, sameTarget: true, container: true, last: true });
+  assert.equal(await bg(), "", "with the answer bar the question is not behind the ink");
+  assert.equal(await run(() => window.fixture.markdownLog.length), markdownBefore, "no question reference is rendered");
   await run(() => window.fixture.answerControls.at(-1).props.onSubmitted(false)); assert.ok(await page.$("#pad"), "a refused Send keeps the pad");
   await run(() => window.fixture.answerControls.at(-1).props.onSubmitted(true)); await page.waitForFunction(() => !document.querySelector("#pad"));
   assert.equal(await run(() => window.fixture.answerControls.filter(record => !record.disposed).length), 0);
-  await open();
-  group("step C: the card's answer bar mounts last in the sheet on the page target; an accepted Send closes the pad, a refused one keeps it");
+  await run(() => { window.fixture.answerBar = false; }); await open();
+  assert.equal(await bg(), initialBackground, "a host without the widget keeps the reference");
+  group("step C: with the host answer bar the sheet starts blank and the bar mounts last on the page target; an accepted Send closes the pad, a refused one keeps it");
 
   await stroke(); const inkBefore = await ink(); assert.ok(inkBefore > 100); assert.equal(await label(), "Draw (unsent)");
   await close(); assert.equal(await page.$("#pad"), null); assert.equal(await run(() => window.fixture.attempts.length), 0);

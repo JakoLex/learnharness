@@ -39,8 +39,8 @@
 Public SDK type, exported as `PluginAnswerControlsProps`. Import with `import type`; the SDK has no runtime exports.
 
 The open input card's answer controls for a plugin surface over a session
-page. The host renders the current card's answer state (options, "I don't
-know", confidence) and its Send, sharing that state with the card itself:
+page. The host renders the current card's question and answer state (options,
+"I don't know", confidence) and its Send, sharing that state with the card itself:
 a choice made here is the card's choice. Send runs the card's own submit
 path, including submission interceptors. Nothing renders while no card is open.
 

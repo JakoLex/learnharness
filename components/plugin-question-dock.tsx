@@ -158,7 +158,7 @@ export function PluginQuestionDockContent({ viewReader, snapshot, chatId, draft,
 	const canSubmit = canonicalReady && ready && available && !!registration && leaseRegistration.current === registration && leaseKey.current === key && !failed && !!lease.current?.ready && draft.answer.status === "ready" && !submitting;
 	// Fork (owner, 2026-12-06, Drawing Pad step C): the pad's bar sends this
 	// card once its plugin editor is ready — Send only.
-	usePublishAnswerController(reveal ? null : { id: `plugin-question:${key}`, kind: "send", multi: false, options: [], canSubmit: canSubmit && expanded, busy: submitting },
+	usePublishAnswerController(reveal ? null : { id: `plugin-question:${key}`, question: snapshot.input.question, kind: "send", multi: false, options: [], canSubmit: canSubmit && expanded, busy: submitting },
 		{ ...SEND_ONLY_ACTIONS, submit: (scope) => latestSubmit.current(scope) });
 	return <div ref={root} data-testid="plugin-question-dock">
 		{!expanded && <QuestionDockBar toolName="explain" question={snapshot.input.question} toolLabel={snapshot.label} variant={reveal ? "reveal" : "collapsed"} onExpand={() => { void finishDictation().then(onExpand); }} />}

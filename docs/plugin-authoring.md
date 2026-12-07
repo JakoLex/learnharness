@@ -277,8 +277,9 @@ non-empty `sessions: ["teaching", "practice"]` (either subset) and receives the 
 session fields as a session top-bar action, including a fresh `view`.
 
 `ctx.ui.mountAnswerControls(container, { target, onSubmitted }, { signal })` (fork) shows
-the open input card's answer inside your surface: a collapsible bar with the card's options,
-"I don't know" and confidence (quiz), or only Send (free text, practice, plugin editors).
+the open input card's question and answer inside your surface: a collapsible bar with the
+question (one line when collapsed), the card's options, "I don't know" and confidence (quiz),
+or the question and Send (free text, practice, plugin editors).
 The bar edits the card's own state — a choice there is the card's choice — and Send runs the
 card's normal submit path, submission interceptors included. `onSubmitted(true)` reports an
 accepted answer (the card has gone), `false` a Send that sent nothing. Without an open card

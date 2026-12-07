@@ -55,6 +55,7 @@ test("a quiz card publishes its options, don't-know and confidence; the bar's ed
 	</AnswerSlotContext.Provider>));
 	const first = slot.get()!;
 	assert.equal(first.snapshot.id, "question:call-1");
+	assert.equal(first.snapshot.question, "Which?");
 	assert.equal(first.snapshot.kind, "choice");
 	assert.deepEqual(first.snapshot.options.map((option) => option.selected), [false, false]);
 	assert.equal(first.snapshot.options.length, 2);
@@ -107,7 +108,7 @@ test("practice publishes Send only and passes the bar's element as the submissio
 			onPrepareSubmission={(_capture, _accepted, _images, scope) => { scopes.push(scope); return Promise.resolve(true); }} />
 	</AnswerSlotContext.Provider>));
 	const controller = slot.get()!;
-	assert.deepEqual({ ...controller.snapshot }, { id: "problem:p-1", kind: "send", multi: false, options: [], canSubmit: true, busy: false });
+	assert.deepEqual({ ...controller.snapshot }, { id: "problem:p-1", question: "Solve.", kind: "send", multi: false, options: [], canSubmit: true, busy: false });
 	const scope = document.createElement("div");
 	assert.equal(await act(async () => controller.submit(scope)), true);
 	assert.deepEqual(scopes, [scope]);
@@ -131,6 +132,8 @@ test("the bar renders the card's answer, edits it, and reports an accepted Send 
 	const bar = () => document.querySelector("[data-session-answer-controls]")!;
 	assert.ok(bar(), "the bar renders for an open card");
 	assert.match(bar().textContent ?? "", /Choose an answer/);
+	// The question sits in the bar (owner: not behind the drawing), whole while open.
+	assert.match(bar().querySelector("[data-session-answer-question]")?.textContent ?? "", /Which\?/);
 	const send = () => [...bar().querySelectorAll("button")].find((button) => button.textContent === "Send" || button.textContent === "Sending…")!;
 	assert.equal(send().hasAttribute("disabled"), true, "nothing chosen yet");
 	// Expanded while nothing is chosen: the options are buttons in the bar.
@@ -138,6 +141,11 @@ test("the bar renders the card's answer, edits it, and reports an accepted Send 
 	await act(async () => option.dispatchEvent(new html.window.Event("click", { bubbles: true })));
 	assert.equal(boundary.answers.get()!.snapshot.options.find((choice) => choice.label === "Right")!.selected, true);
 	assert.equal(send().hasAttribute("disabled"), false);
+	const toggle = bar().querySelector("[aria-expanded]")! as HTMLElement;
+	await act(async () => toggle.dispatchEvent(new html.window.Event("click", { bubbles: true })));
+	assert.equal(bar().querySelector("[data-session-answer-body]"), null, "collapsed: no options");
+	assert.ok(bar().querySelector("[data-session-answer-preview]"), "collapsed: the question as one line");
+	assert.match(bar().textContent ?? "", /Answer: /);
 	await act(async () => send().dispatchEvent(new html.window.Event("click", { bubbles: true })));
 	assert.match(send().textContent ?? "", /Sending/);
 	// Optimistic acceptance removes the card long before the turn ends.
