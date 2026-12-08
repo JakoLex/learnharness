@@ -23,9 +23,10 @@ import { extractionStatuses, type ExtractionPhase, type RunningExtraction } from
 import { chatStore } from "../store/chats.ts";
 import { graphRevision } from "./graph.ts";
 import { catalogContextLimits } from "./model-catalog.ts";
-import { listJobs } from "./jobs.ts";
+import { recoverStaleJobs } from "./jobs.ts";
 import { jobCost } from "./pricing.ts";
 import { pluginWorkerActivities, type PluginWorkerActivity } from "./plugin-worker-activity.ts";
+import { stores } from "./stores.ts";
 import type { JobRecord } from "../core/contracts.ts";
 import type { ModelOutage } from "../core/model-fallback.ts";
 import { modelOutages } from "../agent/model-fallback.ts";
@@ -90,8 +91,9 @@ export function activityFeed(): {
 	const chats = chatStore.listChats();
 	const limits = catalogContextLimits();
 	const jobs: ActivityJob[] = [];
+	if (process.env.NODE_ENV !== "test") recoverStaleJobs();
 	for (const chat of chats) {
-		for (const job of listJobs(chat.id)) {
+		for (const job of stores.jobStore.listJobs(chat.id)) {
 			if (job.status === "running") {
 				jobs.push({
 					...job,
