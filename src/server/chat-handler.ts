@@ -29,6 +29,7 @@ import {
 	unregisterLiveAgent,
 } from "./jobs.ts";
 import { runPiTurn } from "./pi/ui-stream.ts";
+import { createCheckReviewGate, createModelCheckReviewer } from "../agent/check-review.ts";
 import { setFileAccessPolicy } from "../agent/tools/file-access.ts";
 import { fileAccessPolicy } from "./file-access.ts";
 import { collectToolCallIds } from "./pi/call-ids.ts";
@@ -47,6 +48,7 @@ import {
 	extractionEnabled,
 	graphToolsEnabled,
 	learnerProfileEnabled,
+	checkReviewEnabled,
 	resolveConversationSpec,
 	resolveRoleSpec,
 } from "../core/settings-resolution.ts";
@@ -799,6 +801,12 @@ export async function handleChatInput(
 	// is off. visual's book pages follow the same switch.
 	const shelf = bookShelfContext();
 	const shelfOn = effective.agent.tools.books !== false;
+	// Fork (owner, 2026-12-09): the check review — one gate per turn (its
+	// rejection count is the turn's), the reviewer's engine read fresh per
+	// review like every background role's.
+	const checkReview = checkReviewEnabled(effective)
+		? { checkReview: createCheckReviewGate({ review: createModelCheckReviewer({ engine: () => resolveEngine("checkReviewer"), chatId }), chatId }) }
+		: {};
 	const teachShelf = shelf && shelfOn ? { books: shelf, bookFigure: bookFigurePdf } : {};
 	// PRACTICE BRANCH (owner design, 2026-10-04): a kind:"practice"
 	// session builds the practitioner from turn 1 — no prober→teacher
@@ -829,6 +837,7 @@ export async function handleChatInput(
 						},
 						...(graphToolsEnabled(effective) ? { graph: { chatStore: stores.chatStore, graphStore: stores.graphStore, switches: currentSourceSwitches } } : {}),
 						...(shelf ? { books: shelf } : {}),
+						...checkReview,
 					},
 					agentOpts,
 				)
@@ -846,6 +855,7 @@ export async function handleChatInput(
 						// the imported sources too, behind the prober's gate.
 						...(graphToolsEnabled(effective) ? { graphStore: stores.graphStore, sourceSwitches: currentSourceSwitches } : {}),
 						...teachShelf,
+						...checkReview,
 					},
 					agentOpts,
 				)
@@ -865,6 +875,7 @@ export async function handleChatInput(
 						// graph master switch AND the agent.graphTools toggle.
 						...(graphToolsEnabled(effective) ? { graphStore: stores.graphStore, sourceSwitches: currentSourceSwitches } : {}),
 						...(shelf && shelfOn ? { books: shelf } : {}),
+						...checkReview,
 					},
 					agentOpts,
 				);

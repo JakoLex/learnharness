@@ -216,6 +216,13 @@ export function composeAnswerForm(agent: AgentSettings | undefined, form: "quiz"
 	return { ...agent, tools: { ...agent?.tools, [form]: on } };
 }
 
+/** Compose the check-review switch (fork, owner 2026-12-09 —
+ *  agent/check-review.ts): absent = on; the write is explicit either way.
+ *  Pure — exported for tests. */
+export function composeCheckReview(agent: AgentSettings | undefined, on: boolean): AgentSettings {
+	return { ...agent, checkReview: { enabled: on } };
+}
+
 /** Compose the tutor language (fork, owner): "auto" drops the key —
  *  absence is Automatic; "de"/"en" pin it. Pure — exported for tests. */
 export function composeTutorLanguage(agent: AgentSettings | undefined, language: "auto" | "de" | "en"): AgentSettings {
@@ -988,6 +995,17 @@ export function AgentSection({
 						</SettingsRow>
 					);
 				})}
+				{/* The check review (fork, owner 2026-12-09): a second model call
+				    reviews every graded question before it is shown. Persisted
+				    as agent.checkReview.enabled; absent = on. */}
+				<SettingsRow
+					label="Check review"
+					hint="A reviewer checks each question and its answer before you see it — fewer wrong checks, a little more waiting"
+					testid="check-review-row"
+				>
+					<Toggle checked={agent?.checkReview?.enabled ?? true} label="check review"
+						onChange={(on) => onSectionChange(composeCheckReview(agent, on))} />
+				</SettingsRow>
 				{/* The tutor language (fork, owner): pinned German/English or
 				    Automatic (recognized from your own messages). Persisted as
 				    agent.tutorLanguage; absent = Automatic. */}

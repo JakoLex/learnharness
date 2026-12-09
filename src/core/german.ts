@@ -271,6 +271,11 @@ const HARNESS_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
 	[/^\[(\d+) more match\(es\) not shown — narrow the query\]$/m, "[$1 weitere Treffer nicht gezeigt — die Suche eingrenzen]"],
 	[/^No readable source is switched on\./, "Keine lesbare Quelle ist eingeschaltet."],
 	[/^(\d+) readable source\(s\):$/m, "$1 lesbare Quelle(n):"],
+	// agent/check-review.ts reviewRejectedResult (head and tail; the
+	// reviewer's findings between them stay as written)
+	[/^Check review: this question was NOT shown to the learner\. The reviewer found:$/m, "Check-Review: Diese Frage wurde dem Lernenden NICHT gezeigt. Der Reviewer hat gefunden:"],
+	[/^Check review: this problem was NOT shown to the learner\. The reviewer found:$/m, "Check-Review: Diese Aufgabe wurde dem Lernenden NICHT gezeigt. Der Reviewer hat gefunden:"],
+	[/^Fix it and pose it again — the learner has not seen it, so it needs no mention\.$/m, "Korrigiere sie und stelle sie erneut — der Lernende hat sie nicht gesehen, sie braucht also keine Erwähnung."],
 ];
 
 const EXACT = new Map<string, string>([...GERMAN_TOOL_TEXTS, ...HARNESS_EXACT]);

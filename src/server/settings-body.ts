@@ -245,6 +245,15 @@ export function parseAgentSettingsBody(body: unknown): SettingsBodyResult<AgentS
 		}
 		settings.learnerProfile = learnerProfile.enabled === undefined ? {} : { enabled: learnerProfile.enabled };
 	}
+	// Check review (fork, owner 2026-12-09): the same shape. Absent = ON.
+	if (raw.checkReview !== undefined) {
+		const checkReview = asRecord(raw.checkReview);
+		if (!checkReview) return { ok: false, error: "checkReview must be an object" };
+		if (checkReview.enabled !== undefined && typeof checkReview.enabled !== "boolean") {
+			return { ok: false, error: "checkReview.enabled must be a boolean" };
+		}
+		settings.checkReview = checkReview.enabled === undefined ? {} : { enabled: checkReview.enabled };
+	}
 	return { ok: true, settings };
 }
 

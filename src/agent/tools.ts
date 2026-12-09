@@ -29,6 +29,7 @@ import { grepTool } from "./tools/grep.ts";
 import { createShowImageTool } from "./tools/show-image.ts";
 import { healToolRecord } from "./tools/heal.ts";
 import type { GraphStore } from "../core/ports.ts";
+import type { CheckReviewGate, CheckSubject } from "./check-review.ts";
 
 export { jobTools };
 
@@ -228,24 +229,27 @@ function explainDescription(name: "explain" | "recall", nodeId: boolean): string
  *  that habit (the tools_fails_2 incident). Distinct names make the
  *  phase boundary visible in the transcript itself: history written by
  *  `probe` never lies about what `quiz` requires. */
-export const probeQuizTool: AgentTool<typeof probeQuizInputSchema> = {
-	name: "probe",
-	label: "probe",
-	description: quizDescription({ name: "probe", nodeId: false, types: false }),
-	parameters: probeQuizInputSchema,
-	prepareArguments: prepareQuestionArguments,
-	executionMode: "sequential",
-	execute: async (_toolCallId, input) => {
-		const problems = quizInputProblems(input);
-		if (problems.length > 0) return invalidInputResult("probe", problems);
-		return questionResult();
-	},
-};
+export function probeQuizToolFor(checkReview?: CheckReviewGate): AgentTool<typeof probeQuizInputSchema> {
+	return {
+		name: "probe",
+		label: "probe",
+		description: quizDescription({ name: "probe", nodeId: false, types: false }),
+		parameters: probeQuizInputSchema,
+		prepareArguments: prepareQuestionArguments,
+		executionMode: "sequential",
+		execute: async (_toolCallId, input, signal) => {
+			const problems = quizInputProblems(input);
+			if (problems.length > 0) return invalidInputResult("probe", problems);
+			return (await checkReview?.admit(choiceSubject("probe", input), signal)) ?? questionResult();
+		},
+	};
+}
+export const probeQuizTool = probeQuizToolFor();
 
 /** The teacher's free-recall variant (nodeId-validated, same seam as the
  *  teach quiz — phases/plan recognize BOTH tool names). */
 export function teachExplainToolFor(
-	ctx: Pick<PlanToolContext, "chatId" | "chatStore">,
+	ctx: QuestionToolContext,
 ): AgentTool<typeof explainInputObject> {
 	return {
 		name: "explain",
@@ -254,12 +258,12 @@ export function teachExplainToolFor(
 		parameters: explainInputObject,
 		prepareArguments: prepareQuestionArguments,
 		executionMode: "sequential",
-		execute: async (_toolCallId, input) => {
+		execute: async (_toolCallId, input, signal) => {
 			const problems = [...explainInputProblems(input)];
 			const nodeIdProblemText = nodeIdProblem(ctx, input.nodeId);
 			if (nodeIdProblemText) problems.push(nodeIdProblemText);
 			if (problems.length > 0) return invalidInputResult("explain", problems);
-			return questionResult();
+			return (await ctx.checkReview?.admit(freeSubject("explain", input, nodeTitle(ctx, input.nodeId)), signal)) ?? questionResult();
 		},
 	};
 }
@@ -272,19 +276,22 @@ export function teachExplainToolFor(
  *  probe call shape into teaching. Old probe-phase records keep the
  *  `explain` name and parse identically (the display seam accepts
  *  both). */
-export const probeExplainTool: AgentTool<typeof explainInputBase> = {
-	name: "recall",
-	label: "recall",
-	description: explainDescription("recall", false),
-	parameters: explainInputBase,
-	prepareArguments: prepareQuestionArguments,
-	executionMode: "sequential",
-	execute: async (_toolCallId, input) => {
-		const problems = explainInputProblems(input);
-		if (problems.length > 0) return invalidInputResult("recall", problems);
-		return questionResult();
-	},
-};
+export function probeExplainToolFor(checkReview?: CheckReviewGate): AgentTool<typeof explainInputBase> {
+	return {
+		name: "recall",
+		label: "recall",
+		description: explainDescription("recall", false),
+		parameters: explainInputBase,
+		prepareArguments: prepareQuestionArguments,
+		executionMode: "sequential",
+		execute: async (_toolCallId, input, signal) => {
+			const problems = explainInputProblems(input);
+			if (problems.length > 0) return invalidInputResult("recall", problems);
+			return (await checkReview?.admit(freeSubject("recall", input), signal)) ?? questionResult();
+		},
+	};
+}
+export const probeExplainTool = probeExplainToolFor();
 
 /** The prober's registry context: the probe's own needs (probe_done —
  *  ProbeDoneContext) PLUS the job-dispatch wiring, since the owner ruling
@@ -308,6 +315,9 @@ export interface ProberToolContext extends ProbeDoneContext {
 	/** Fork (owner, 2026-11-24): the project's bookshelf — present when it
 	 *  has a ready book and the books toggle is on. */
 	books?: BookShelfContext;
+	/** Fork (owner, 2026-12-09): the turn's check review — present when the
+	 *  switch is on (agent/check-review.ts). */
+	checkReview?: CheckReviewGate;
 }
 
 /** The prober's tool set: probe quiz (no nodeId) + ask + the learner-fs
@@ -341,8 +351,8 @@ export function createProberTools(
 	// filter (a conditional spread of two differently-typed literals makes
 	// the whole object's type a union — unusable downstream).
 	const quizzing: Record<string, AgentTool<any>> = {
-		...(forms.choice ? { probe: probeQuizTool } : {}),
-		...(forms.free ? { recall: probeExplainTool } : {}),
+		...(forms.choice ? { probe: probeQuizToolFor(ctx.checkReview) } : {}),
+		...(forms.free ? { recall: probeExplainToolFor(ctx.checkReview) } : {}),
 	};
 	// healToolRecord (owner, 2026-10-09 — the whitehead generalization):
 	// the standard argument heal over the WHOLE registry — every tool,
@@ -382,6 +392,36 @@ export function createProberTools(
 
 // ─── the teacher's question tools (quiz carries the position field) ──────────
 
+/** What a graded question tool needs from its turn: the record (plan-node
+ *  validation and titles) and, when the switch is on, the check review. */
+export type QuestionToolContext = Pick<PlanToolContext, "chatId" | "chatStore"> & { checkReview?: CheckReviewGate };
+
+/** The plan node's title for the reviewer (absent when the id is unknown). */
+function nodeTitle(ctx: Pick<PlanToolContext, "chatId" | "chatStore">, nodeId: string): string | undefined {
+	return ctx.chatStore.getChat(ctx.chatId)?.tree?.nodes.find((n) => n.id === nodeId)?.title;
+}
+
+/** A multiple-choice call as the reviewer sees it (agent/check-review.ts). */
+function choiceSubject(
+	tool: "quiz" | "probe",
+	input: { question: string; details?: string; options: Array<{ label: string; value?: string }>; multiSelect?: boolean; explanation: string; correctAnswer: string | string[]; type?: string },
+	node?: string,
+): CheckSubject {
+	return {
+		tool, question: input.question, details: input.details, options: input.options, multiSelect: input.multiSelect,
+		explanation: input.explanation, correctAnswer: input.correctAnswer, type: input.type, node,
+	};
+}
+
+/** A free-recall call as the reviewer sees it. */
+function freeSubject(
+	tool: "explain" | "recall",
+	input: { question: string; details?: string; correctAnswer: string; type?: string },
+	node?: string,
+): CheckSubject {
+	return { tool, question: input.question, details: input.details, correctAnswer: input.correctAnswer, type: input.type, node };
+}
+
 /** The nodeId-against-live-tree check the teacher's quiz chains after the
  *  shared authoring contract (the old superRefine, verbatim). */
 function nodeIdProblem(ctx: Pick<PlanToolContext, "chatId" | "chatStore">, nodeId: string): string | null {
@@ -405,7 +445,7 @@ function nodeIdProblem(ctx: Pick<PlanToolContext, "chatId" | "chatStore">, nodeI
  *  nodeId is REQUIRED (owner ruling 2026-09-26): the untagged ad-hoc quiz is
  *  gone — off-map checks route through ask_user_question, and the teach
  *  seam (first tagged quiz) is structurally guaranteed. */
-export function teachQuizToolFor(ctx: Pick<PlanToolContext, "chatId" | "chatStore">): AgentTool<typeof quizInputObject> {
+export function teachQuizToolFor(ctx: QuestionToolContext): AgentTool<typeof quizInputObject> {
 	return {
 		name: "quiz",
 		label: "quiz",
@@ -413,12 +453,12 @@ export function teachQuizToolFor(ctx: Pick<PlanToolContext, "chatId" | "chatStor
 		parameters: quizInputObject,
 		prepareArguments: prepareQuestionArguments,
 		executionMode: "sequential",
-		execute: async (_toolCallId, input) => {
+		execute: async (_toolCallId, input, signal) => {
 			const problems = [...quizInputProblems(input)];
 			const nodeIdProblemText = nodeIdProblem(ctx, input.nodeId);
 			if (nodeIdProblemText) problems.push(nodeIdProblemText);
 			if (problems.length > 0) return invalidInputResult("quiz", problems);
-			return questionResult();
+			return (await ctx.checkReview?.admit(choiceSubject("quiz", input, nodeTitle(ctx, input.nodeId)), signal)) ?? questionResult();
 		},
 	};
 }
@@ -443,6 +483,9 @@ export interface TeacherToolContext extends PlanToolContext {
 	books?: BookShelfContext;
 	/** visual's book pages — present when the project has books. */
 	bookFigure?: (bookId: string, page: number) => string;
+	/** Fork (owner, 2026-12-09): the turn's check review — present when the
+	 *  switch is on (agent/check-review.ts). */
+	checkReview?: CheckReviewGate;
 }
 
 /**

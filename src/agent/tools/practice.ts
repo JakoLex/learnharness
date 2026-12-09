@@ -30,6 +30,7 @@ import { activeProblemOf } from "../../core/native-messages.ts";
 import type { LhMessage } from "../../core/native-messages.ts";
 import { concludeResult, invalidInputResult, problemResult } from "../tool-execute.ts";
 import { healEncodedArguments, healToolRecord } from "./heal.ts";
+import type { CheckReviewGate } from "../check-review.ts";
 
 
 /** The record-reading context the gates need (the plan-tools idiom). */
@@ -50,6 +51,9 @@ export interface PracticeToolContext {
 	/** Fork (owner, 2026-11-24): the project's bookshelf — present when it
 	 *  has a ready book (practice has no tool toggles). */
 	books?: BookShelfContext;
+	/** Fork (owner, 2026-12-09): the turn's check review — present when the
+	 *  switch is on (agent/check-review.ts). */
+	checkReview?: CheckReviewGate;
 }
 
 /** TURN-SCOPED GATE STATE (the BKT incident, 2026-10-05): the gates used
@@ -82,6 +86,7 @@ export type ProblemInput = Static<typeof problemInputObject>;
 export function problemTool(
 	gate: PracticeGate,
 	graphNodes?: PracticeToolContext["graphNodes"],
+	checkReview?: CheckReviewGate,
 ): AgentTool<typeof problemInputObject> {
 	return {
 		name: "problem",
@@ -118,20 +123,38 @@ export function problemTool(
 			if (normalized.every((t, i) => t === target[i])) return healed as never;
 			return { ...(healed as Record<string, unknown>), target: normalized } as never;
 		},
-		execute: async (_toolCallId, input) => {
+		execute: async (_toolCallId, input, signal) => {
+			// The check review (fork, owner 2026-12-09) runs between the gate's
+			// dry check and its admission: a refused pose costs no review, and
+			// the admission stays one synchronous step after the await.
+			if (checkReview) {
+				const refused = practiceProblemRefusal(gate, input, graphNodes);
+				if (refused) return refused;
+				const rejected = await checkReview.admit(
+					{ tool: "problem", statement: input.statement, mode: input.mode, modelSolution: input.modelSolution }, signal);
+				if (rejected) return rejected;
+			}
 			return admitPracticeProblem(gate, input, graphNodes) ?? problemResult();
 		},
 	};
 }
 
-/** One synchronous admission for native AND plugin poses; no await can split the gate. */
-export function admitPracticeProblem(gate: PracticeGate, input: { target?: string[] }, graphNodes?: PracticeToolContext["graphNodes"], toolName = "problem") {
+/** The gate's refusal for a pose, without admitting it (undefined = it
+ *  would be admitted now). */
+export function practiceProblemRefusal(gate: PracticeGate, input: { target?: string[] }, graphNodes?: PracticeToolContext["graphNodes"], toolName = "problem") {
 	if (gate.problemActive) return invalidInputResult(toolName, ["a problem is already active — call conclude on it before posing the next one"]);
 	if (graphNodes && input.target?.length) {
 		const list = graphNodes();
 		const unknown = input.target.filter(target => resolveTargetId(target, list) === null);
 		if (unknown.length) return invalidInputResult(toolName, [`target ${JSON.stringify(unknown)} is not a known proposition — targets must be proposition ids from the session context; if the material is not in the map, omit target entirely`]);
 	}
+	return undefined;
+}
+
+/** One synchronous admission for native AND plugin poses; no await can split the gate. */
+export function admitPracticeProblem(gate: PracticeGate, input: { target?: string[] }, graphNodes?: PracticeToolContext["graphNodes"], toolName = "problem") {
+	const refused = practiceProblemRefusal(gate, input, graphNodes, toolName);
+	if (refused) return refused;
 	gate.problemActive = true;
 	return undefined;
 }
@@ -215,7 +238,7 @@ export function practiceTools(ctx: PracticeToolContext, gate: PracticeGate = cre
 	// non-admin practice agent could otherwise read other accounts' data.
 	const hostFiles = hostFileAccess();
 	return healToolRecord({
-		problem: problemTool(gate, ctx.graphNodes),
+		problem: problemTool(gate, ctx.graphNodes, ctx.checkReview),
 		conclude: concludeTool(gate),
 		...(hostFiles ? { read: readTool, ls: lsTool, find: findTool, grep: grepTool } : {}),
 		...(jobs?.research ? { research: jobs.research } : {}),

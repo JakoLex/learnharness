@@ -57,6 +57,10 @@ export const BACKGROUND_MODEL_ROLES = [
 	// (agent.models.sideQuestion). The role itself runs in the foreground,
 	// despite the list's name.
 	"sideQuestion",
+	// The check reviewer (fork, owner 2026-12-09): like sideQuestion it runs
+	// in the foreground (the learner waits for it); listed for the
+	// schema-level override (agent.models.checkReviewer).
+	"checkReviewer",
 ] as const;
 
 export type BackgroundModelRole = (typeof BACKGROUND_MODEL_ROLES)[number];
@@ -346,6 +350,7 @@ export const ROLE_SLOT: Readonly<Record<ModelRole, ModelSlotName>> = {
 	visualMaker: "vision",
 	pdfReader: "vision",
 	sideQuestion: "strong", // the conversation chain, like prober/teacher (resolveSideQuestionSpec)
+	checkReviewer: "strong", // reviews the tutors' graded questions (agent/check-review.ts)
 };
 
 /** General settings — app-level behavior. Version DISPLAY and plans login
@@ -405,6 +410,11 @@ export interface AgentSettings {
 	 *  absent/undefined enabled = ON. Off = no profile block in the prompt and
 	 *  no learner_profile tool; the entries stay on disk. */
 	learnerProfile?: { enabled?: boolean };
+	/** The check review (fork, owner 2026-12-09 — agent/check-review.ts): a
+	 *  second model call reviews every graded question (quiz, explain, probe,
+	 *  recall, problem) before the learner sees it. Absent/undefined enabled
+	 *  = ON. */
+	checkReview?: { enabled?: boolean };
 }
 
 /** Markdown-rendering knobs — the bare-bones set (owner decision). */
@@ -833,6 +843,13 @@ function sanitizeAgent(raw: Record<string, unknown>): AgentSettings {
 		const enabled = (raw.learnerProfile as Record<string, unknown>).enabled;
 		if (enabled === undefined) out.learnerProfile = {};
 		else if (typeof enabled === "boolean") out.learnerProfile = { enabled };
+	}
+	// Check review (fork): the same lenient read — a bad shape drops the key
+	// and the default ON resumes.
+	if (raw.checkReview !== null && typeof raw.checkReview === "object" && !Array.isArray(raw.checkReview)) {
+		const enabled = (raw.checkReview as Record<string, unknown>).enabled;
+		if (enabled === undefined) out.checkReview = {};
+		else if (typeof enabled === "boolean") out.checkReview = { enabled };
 	}
 	return out;
 }
