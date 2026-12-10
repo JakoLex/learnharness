@@ -16,21 +16,13 @@ import { AssistantMessageEventStream } from "@earendil-works/pi-ai/utils/event-s
  *   event aborts the request and ends the step as an error whose message
  *   isStallError recognizes. The chat handler then retries such a step once.
  *   A user abort stays an abort.
- * - FIRST PLANNING (owner, 2026-12-10): while the session has no plan yet,
- *   every teacher step may ask for PLAN_MAX_TOKENS. Qwen 4 on NInfer at
- *   thinking "high" (= its xhigh rung) planned 12 Kontrollfragen for 20k
- *   tokens of thinking twice and was cut off before plan_init. Once a plan
- *   exists (also later in the same turn) and for re-planning, prober and
- *   practice, the cap stays CHAT_MAX_TOKENS. The limit is read per step.
+ * - RAISED TO 40k (owner, 2026-12-10): Qwen 4 on NInfer at thinking "high"
+ *   (its xhigh rung) needed more than 20k for planning (cut off twice before
+ *   plan_init) and once for a teaching step. Every conversation step now
+ *   asks for at most 40k; the stall watchdog is unchanged.
  */
-export const CHAT_MAX_TOKENS = 20_000;
-export const PLAN_MAX_TOKENS = 40_000;
+export const CHAT_MAX_TOKENS = 40_000;
 export const STALL_MS = 150_000;
-
-/** The teacher's per-step cap: PLAN_MAX_TOKENS until the session has a plan. */
-export function teacherStepMaxTokens(hasPlan: () => boolean): () => number {
-	return () => (hasPlan() ? CHAT_MAX_TOKENS : PLAN_MAX_TOKENS);
-}
 
 const STALL_MARK = "(LearnHarness stall watchdog)";
 
@@ -72,9 +64,7 @@ const CONTENT_EVENTS = new Set<AssistantMessageEvent["type"]>([
 ]);
 
 export interface ChatStepLimits {
-	/** A number, or a function read before every step (the teacher's
-	 *  first-planning cap). */
-	maxTokens: number | (() => number);
+	maxTokens: number;
 	stallMs: number;
 }
 
@@ -88,8 +78,7 @@ export function withChatStepGuard(
 		const forwardAbort = () => controller.abort(outer?.reason);
 		if (outer?.aborted) controller.abort(outer.reason);
 		else outer?.addEventListener("abort", forwardAbort, { once: true });
-		const cap = typeof limits.maxTokens === "function" ? limits.maxTokens() : limits.maxTokens;
-		const maxTokens = Math.min(options?.maxTokens ?? model.maxTokens, cap);
+		const maxTokens = Math.min(options?.maxTokens ?? model.maxTokens, limits.maxTokens);
 		const out = new AssistantMessageEventStream();
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		let finished = false;

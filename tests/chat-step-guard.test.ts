@@ -1,6 +1,6 @@
 /**
  * The chat-step guard (fork, owner 2026-11-12): every conversation step asks
- * for at most 20k output tokens, and once the answer has started a silence
+ * for at most 40k output tokens (20k until 2026-12-10), and once the answer has started a silence
  * of STALL_MS aborts the request as a stall error — the prefill before the
  * first content event never counts, and a user abort stays an abort. The
  * chat handler retries a stalled turn once (stallRetryDue).
@@ -19,12 +19,9 @@ import {
 import { AssistantMessageEventStream } from "@earendil-works/pi-ai/utils/event-stream";
 import {
 	CHAT_MAX_TOKENS,
-	PLAN_MAX_TOKENS,
-	STALL_MS,
 	isStallError,
 	stallErrorMessage,
 	stallRetryDue,
-	teacherStepMaxTokens,
 	withChatStepGuard,
 } from "../src/agent/chat-step-guard.ts";
 
@@ -77,27 +74,11 @@ describe("withChatStepGuard — output cap", () => {
 	it("asks for at most CHAT_MAX_TOKENS, keeping a smaller request", async () => {
 		const big = scripted([{ wait: 0, event: done }]);
 		await drain(withChatStepGuard(big.streamFn)(model, context, {}));
-		assert.equal(CHAT_MAX_TOKENS, 20_000);
-		assert.equal(big.seen.options?.maxTokens, 20_000);
+		assert.equal(CHAT_MAX_TOKENS, 40_000);
+		assert.equal(big.seen.options?.maxTokens, 40_000);
 		const small = scripted([{ wait: 0, event: done }]);
 		await drain(withChatStepGuard(small.streamFn)(model, context, { maxTokens: 4096 }));
 		assert.equal(small.seen.options?.maxTokens, 4096);
-	});
-
-	it("reads a function limit before every step (the teacher's first-planning cap)", async () => {
-		let hasPlan = false;
-		const limits = { maxTokens: teacherStepMaxTokens(() => hasPlan), stallMs: STALL_MS };
-		const s = scripted([{ wait: 0, event: done }]);
-		const guarded = withChatStepGuard(s.streamFn, limits);
-		await drain(guarded(model, context, {}));
-		assert.equal(PLAN_MAX_TOKENS, 40_000);
-		assert.equal(s.seen.options?.maxTokens, PLAN_MAX_TOKENS);
-		hasPlan = true;
-		await drain(guarded(model, context, {}));
-		assert.equal(s.seen.options?.maxTokens, CHAT_MAX_TOKENS);
-		hasPlan = false;
-		await drain(guarded(model, context, { maxTokens: 8192 }));
-		assert.equal(s.seen.options?.maxTokens, 8192);
 	});
 });
 

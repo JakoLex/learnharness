@@ -5,7 +5,7 @@ import { providerEventObserver } from "./provider-events.ts";
 import type { Usage } from "@earendil-works/pi-ai";
 import { PATHS } from "../../config.ts";
 import { APP_IDENTITY, piEngineFor, type PiEngine } from "./models.ts";
-import { CHAT_MAX_TOKENS, STALL_MS, teacherStepMaxTokens, withChatStepGuard } from "./chat-step-guard.ts";
+import { withChatStepGuard } from "./chat-step-guard.ts";
 import { effectivePromptSegments } from "./prompt-segments.ts";
 import {
 	askUserQuestionTool,
@@ -243,7 +243,7 @@ function makeQuestionStopper(kind: AgentKind) {
 }
 
 function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: AgentTool<any, any>[], nodeExists?: (nodeId: string) => boolean,
-	practice?: { gate: PracticeGate; graphNodes: PracticeToolContext["graphNodes"] }, stepMaxTokens?: () => number) {
+	practice?: { gate: PracticeGate; graphNodes: PracticeToolContext["graphNodes"] }) {
 	// Practice never reaches the role fallback (the handler ALWAYS injects
 	// the session's conversation engine — practice rides the same
 	// conversation-spec resolution as teaching); the cast keeps AgentKind
@@ -308,9 +308,8 @@ function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: Agent
 			tools: contributions ? [...builtinTools, ...contributions.tools, ...(questionLedger?.tools ?? []), ...problemTools] : builtinTools,
 			messages: opts.messages ?? [],
 		},
-		// Fork (2026-11-12): 20k output per step + the stall watchdog (chat-step-guard.ts);
-		// the teacher's first planning may use 40k (owner, 2026-12-10).
-		streamFn: withChatStepGuard(engine.streamFn, { maxTokens: stepMaxTokens ?? CHAT_MAX_TOKENS, stallMs: STALL_MS }),
+		// Fork (2026-11-12): capped output per step (40k since 2026-12-10) + the stall watchdog (chat-step-guard.ts).
+		streamFn: withChatStepGuard(engine.streamFn),
 		...(providerEvents ? { onProviderStreamEvent: providerEvents } : {}),
 		// Both policies share the SDK hook: preserve delivered-prose tracking
 		// and exact plugin occurrence binding rather than overwriting either.
@@ -439,10 +438,7 @@ export function createTeacherAgent(
 	const tools = opts.tools ?? (ctx ? createTeacherTools(ctx, opts.toolToggles) : bareQuestionTools());
 	return baseAgentOptions("teacher", opts, Object.values(tools), ctx
 		? nodeId => ctx.chatStore.getChat(ctx.chatId)?.tree?.nodes.some(node => node.id === nodeId) ?? false
-		: undefined, undefined,
-		// First planning (owner, 2026-12-10): 40k per step until the session has a
-		// plan, read live like nodeExists, so the steps after plan_init are back at 20k.
-		ctx ? teacherStepMaxTokens(() => (ctx.chatStore.getChat(ctx.chatId)?.tree?.nodes.length ?? 0) > 0) : undefined);
+		: undefined);
 }
 
 /** The bare teach question set (tests, bare agents): quiz with the shared
