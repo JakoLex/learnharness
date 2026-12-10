@@ -16,11 +16,11 @@ class FakeWorker implements WorkerLike {
     this.onmessage?.call(this as unknown as Worker, new MessageEvent("message", { data: { id: this.messages.at(-1)!.id, ...value } }));
   }
 }
-function fixture(timeout = 1_000) {
+function fixture(timeout = 1_000, loadTimeout = timeout) {
   const workers: FakeWorker[] = [];
   const runner = new TexRunner(new URL("http://local/assets/tex-worker.js"), new URL("http://local/assets/tex/"), () => {
     const worker = new FakeWorker(); workers.push(worker); return worker;
-  }, timeout);
+  }, timeout, loadTimeout);
   return { runner, workers, render: (source = "TeX", signal = new AbortController().signal) => runner.render(source, signal) };
 }
 
@@ -82,4 +82,49 @@ test("waiting queue is bounded at 16 and source/aborted inputs don't create work
   assert.equal(host.workers.length, 0);
   const accepted = Array.from({ length: TEX_QUEUE_LIMIT + 1 }, () => assert.rejects(host.render(), { name: "AbortError" }));
   await assert.rejects(host.render(), /queue is full/); host.runner.dispose(); await Promise.all(accepted);
+});
+
+// Fork (owner, 2026-12-10): loading the engine has its own limit, the render
+// clock starts with the worker's `loaded` message, and a TeX compilation
+// failure keeps the engine.
+test("loading has its own limit and replaces a worker that never finishes loading", async () => {
+  const host = fixture(10_000, 15);
+  await assert.rejects(host.render(), /Loading the TeX engine exceeded/);
+  assert.equal(host.workers[0]!.terminated, 1);
+  host.runner.dispose();
+});
+
+test("the render clock starts only once the engine is loaded", async () => {
+  const slowLoad = fixture(30, 10_000);
+  const job = slowLoad.render();
+  await new Promise(resolve => setTimeout(resolve, 60));
+  slowLoad.workers[0]!.reply({ loaded: true });
+  slowLoad.workers[0]!.reply({ svg: "after a long load" });
+  assert.equal(await job, "after a long load");
+  slowLoad.runner.dispose();
+
+  const stuck = fixture(15, 10_000);
+  const hung = assert.rejects(stuck.render(), /TeX rendering exceeded/);
+  stuck.workers[0]!.reply({ loaded: true });
+  await hung;
+  assert.equal(stuck.workers[0]!.terminated, 1);
+  stuck.runner.dispose();
+});
+
+test("a TeX compilation failure keeps the engine; other failures still replace it", async () => {
+  const host = fixture();
+  const failed = assert.rejects(host.render("bad"), /TeX compilation failed/);
+  host.workers[0]!.reply({ loaded: true });
+  host.workers[0]!.reply({ error: "TeX compilation failed: Undefined control sequence.", recoverable: true });
+  await failed;
+  assert.equal(host.workers[0]!.terminated, 0);
+  const next = host.render("good");
+  assert.equal(host.workers.length, 1); assert.equal(host.workers[0]!.messages.at(-1)!.source, "good");
+  host.workers[0]!.reply({ loaded: true }); host.workers[0]!.reply({ svg: "same engine" });
+  assert.equal(await next, "same engine");
+  const broken = assert.rejects(host.render(), /fetch failed/);
+  host.workers[0]!.reply({ error: "fetch failed" });
+  await broken;
+  assert.equal(host.workers[0]!.terminated, 1);
+  host.runner.dispose();
 });

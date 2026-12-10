@@ -11,6 +11,7 @@ import { PluginsProvider, createPluginWindowOwner } from "../components/plugins.
 import { ServerEventsProvider, type NotifySource } from "../components/server-events.tsx";
 import { PluginCodeBlock, ToolPartRenderer, reservedToolRendererNames } from "../components/plugin-renderers.tsx";
 import { MessageResponse } from "../components/ai-elements/message.tsx";
+import { Reasoning, ReasoningContent } from "../components/ai-elements/reasoning.tsx";
 import { PluginWorkerCard } from "../components/artifacts/plugin-worker-card.tsx";
 import { SubagentSteerCard } from "../components/artifacts/steer-card.tsx";
 import { ActivitySection, type ActivityFeed } from "../components/activity-dock.tsx";
@@ -91,6 +92,28 @@ describe("shared Markdown renderer dispatch", () => {
 			await h.render(<div>Another surface</div>);
 			assert.equal(props[1]!.signal.aborted, true); assert.equal(cleaned, 2);
 		} finally { await h.close(); }
+	});
+
+	it("thinking shows plugin fences as plain code while the reply still mounts them (fork, owner 2026-12-10)", async () => {
+		const props: PluginCodeBlockProps[] = [];
+		const h = await harness({ activate(ctx) { ctx.registerCodeBlock({ language: "lesson", mount(container, block) {
+			props.push(block); container.textContent = `Plugin lesson: ${block.source}`;
+		} }); } });
+		// The collapsible's presence check reads computed styles, which this DOM lacks.
+		const savedStyle = Object.getOwnPropertyDescriptor(globalThis, "getComputedStyle");
+		Object.assign(globalThis, { getComputedStyle: () => ({ animationName: "none", display: "block", getPropertyValue: () => "" }) });
+		try {
+			await h.render(<Reasoning defaultOpen><ReasoningContent>{"Draft:\n\n```lesson\ndraft source\n```"}</ReasoningContent></Reasoning>);
+			await tick();
+			assert.equal(props.length, 0, "no plugin mount inside thinking");
+			assert.ok(document.body.textContent?.includes("draft source"), "the draft stays readable as code");
+			assert.ok(document.querySelector('[data-testid="md-code"]'), "ordinary code block with its copy corner");
+			await h.render(<MessageResponse>{"```lesson\nreply source\n```"}</MessageResponse>);
+			assert.equal(props.length, 1); assert.equal(props[0]!.source.trim(), "reply source");
+		} finally {
+			await h.close();
+			if (savedStyle) Object.defineProperty(globalThis, "getComputedStyle", savedStyle); else Reflect.deleteProperty(globalThis, "getComputedStyle");
+		}
 	});
 
 	it("unknown/uninstalled fences retain ordinary code and inline code is never intercepted", () => {

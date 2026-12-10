@@ -49,6 +49,11 @@ import { BOOK_CITATION_TAG, BookCitationLink } from "@/components/book-citations
 /** Local rendering profile for host-mounted, display-only Markdown. Ordinary
  * transcript rendering (including SSR/static Streamdown) stays interactive. */
 export const MarkdownDisplayOnlyContext = createContext(false);
+/** Fork (owner, 2026-12-10): the tutor's thinking shows plugin code blocks
+ *  (TikZ, SMILES, ABC) as plain code. Its drafts are often unfinished or
+ *  broken, and rendering every draft live kept the browser's TeX engine busy
+ *  until a real figure ran out of time. Mermaid and the copy button stay. */
+export const MarkdownPluginBlocksAsCodeContext = createContext(false);
 
 // ─── The one affordance: the hover-reveal corner copy ────────────────────────
 
@@ -244,6 +249,7 @@ function MermaidInline({ chart }: { chart: string }) {
  *  (data-streamdown="code-block"…). */
 export function MarkdownCode(props: ComponentProps<"code"> & ExtraProps) {
 	const displayOnly = useContext(MarkdownDisplayOnlyContext);
+	const pluginBlocksAsCode = useContext(MarkdownPluginBlocksAsCodeContext);
 	const incomplete = useIsCodeFenceIncomplete();
 	const { children, className, node, ...rest } = props;
 
@@ -278,7 +284,7 @@ export function MarkdownCode(props: ComponentProps<"code"> & ExtraProps) {
 			/>
 		</div>
 	);
-	return displayOnly ? fallback : <PluginCodeBlock language={language} source={source} meta={meta} incomplete={incomplete} fallback={fallback} />;
+	return displayOnly || pluginBlocksAsCode ? fallback : <PluginCodeBlock language={language} source={source} meta={meta} incomplete={incomplete} fallback={fallback} />;
 }
 
 // ─── Key-idea callouts (the Streamdown `blockquote` override) ────────────────

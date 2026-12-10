@@ -14,6 +14,10 @@ declare module "rich-code-blocks-smiles" {
 declare module "isomorphic-tikzjax" {
   export class BrowserResourceLoader {
     constructor(baseUrl: string);
+    /** Fetch and unpack the core dump and the engine bytecode (cached). */
+    preload(): Promise<void>;
+    /** Unpacks the whole support-file bundle on first use (cached). */
+    loadTexFile(name: string): Promise<Uint8Array>;
   }
   export function tex(source: string, options: { showConsole: boolean }, loader: BrowserResourceLoader): Promise<Uint8Array>;
   export function dvi2svg(dvi: Uint8Array, options: { disableSanitize: boolean; embedFontCss: boolean }): Promise<string>;

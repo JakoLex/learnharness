@@ -1,4 +1,4 @@
-import { checkSource, checkSvgSize, TEX_QUEUE_LIMIT, TEX_TIMEOUT_MS } from "./contract.ts";
+import { checkSource, checkSvgSize, TEX_LOAD_TIMEOUT_MS, TEX_QUEUE_LIMIT, TEX_TIMEOUT_MS } from "./contract.ts";
 import { boundTexError } from "./tex-diagnostics.ts";
 
 interface Job {
@@ -25,6 +25,7 @@ export class TexRunner {
     private readonly resourcesUrl: URL,
     private readonly createWorker: (url: URL) => WorkerLike = url => new Worker(url, { type: "module" }),
     private readonly timeoutMs = TEX_TIMEOUT_MS,
+    private readonly loadTimeoutMs = TEX_LOAD_TIMEOUT_MS,
   ) {}
 
   render(source: string, signal: AbortSignal): Promise<string> {
@@ -50,23 +51,32 @@ export class TexRunner {
     const job = this.queue.shift();
     if (!job) return;
     this.current = job;
-    this.timer = setTimeout(() => this.finish(undefined, new Error(`TeX rendering exceeded ${this.timeoutMs / 1000} seconds.`), true), this.timeoutMs);
+    // Fork (owner, 2026-12-10): loading the engine has its own limit; the
+    // worker's `loaded` message starts the render clock.
+    this.arm(this.loadTimeoutMs, `Loading the TeX engine exceeded ${this.loadTimeoutMs / 1000} seconds.`);
     try {
       if (!this.worker) {
         const worker = this.createWorker(this.workerUrl);
         this.worker = worker;
         worker.onmessage = event => {
           if (this.worker !== worker || !this.current || event.data?.id !== this.current.id) return;
+          if (event.data.loaded === true) { this.arm(this.timeoutMs, `TeX rendering exceeded ${this.timeoutMs / 1000} seconds.`); return; }
           if (typeof event.data.svg === "string") {
             try { checkSvgSize(event.data.svg); this.finish(event.data.svg); }
             catch (error) { this.finish(undefined, error as Error, true); }
-          } else this.finish(undefined, new Error(typeof event.data.error === "string" ? boundTexError(event.data.error) : "Invalid TeX worker result."), true);
+          // A TeX compilation failure keeps the engine (fork, owner 2026-12-10).
+          } else this.finish(undefined, new Error(typeof event.data.error === "string" ? boundTexError(event.data.error) : "Invalid TeX worker result."), event.data.recoverable !== true);
         };
         worker.onerror = event => { event.preventDefault(); if (this.worker === worker) this.finish(undefined, new Error("The TeX worker failed."), true); };
         worker.onmessageerror = () => { if (this.worker === worker) this.finish(undefined, new Error("The TeX worker returned an unreadable result."), true); };
       }
       this.worker.postMessage({ id: job.id, source: job.source, resourcesUrl: this.resourcesUrl.href });
     } catch (error) { this.finish(undefined, error instanceof Error ? error : new Error("Could not start TeX rendering."), true); }
+  }
+
+  private arm(ms: number, message: string): void {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.finish(undefined, new Error(message), true), ms);
   }
 
   private finish(svg?: string, error?: Error, terminate = false): void {

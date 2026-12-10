@@ -25,7 +25,7 @@ import { Streamdown } from "streamdown";
 
 import { transformMathDelimiters } from "@/src/core";
 import { streamdownPlugins, streamdownRehypePlugins, streamdownRemend } from "./message";
-import { mdComponents } from "@/components/md-blocks";
+import { MarkdownPluginBlocksAsCodeContext, mdComponents } from "@/components/md-blocks";
 import { Shimmer } from "./shimmer";
 
 interface ReasoningContextValue {
@@ -209,9 +209,12 @@ export const ReasoningContent = memo(
       )}
       {...props}
     >
-      <Streamdown components={mdComponents} plugins={streamdownPlugins} rehypePlugins={streamdownRehypePlugins} remend={streamdownRemend}>
-        {transformMathDelimiters(children)}
-      </Streamdown>
+      {/* Fork (owner, 2026-12-10): plugin code blocks in thinking stay plain code. */}
+      <MarkdownPluginBlocksAsCodeContext.Provider value={true}>
+        <Streamdown components={mdComponents} plugins={streamdownPlugins} rehypePlugins={streamdownRehypePlugins} remend={streamdownRemend}>
+          {transformMathDelimiters(children)}
+        </Streamdown>
+      </MarkdownPluginBlocksAsCodeContext.Provider>
     </CollapsibleContent>
   )
 );
