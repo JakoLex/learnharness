@@ -258,9 +258,19 @@ body {
    component arbitraries), so the root font-size scales the whole app.
    100 % up to a 1400px window, then linearly to 130 % at 2500px and wider;
    --lh-ui-zoom (Appearance → UI scale, per device: localStorage, applied by
-   the boot script in app/layout.tsx) multiplies on top. */
+   the boot script in app/layout.tsx) multiplies on top.
+   Touch screens (owner, 2026-12-11: "vor allem am iPad, Handy, die
+   Überschrift ist riesig und das Check und Text Fenster auch" — "Nur iPad +
+   iPhone") start 25 % smaller: --lh-device-scale 0.75 under pointer: coarse.
+   Mac/PC stay as they are. Fields keep their 16px floor below (iOS zoom). */
 html {
-	font-size: calc(clamp(16px, calc(16px + (100vw - 1400px) * 0.0043636), 20.8px) * var(--lh-ui-zoom, 1));
+	--lh-device-scale: 1;
+	font-size: calc(clamp(16px, calc(16px + (100vw - 1400px) * 0.0043636), 20.8px) * var(--lh-device-scale) * var(--lh-ui-zoom, 1));
+}
+@media (pointer: coarse) {
+	html {
+		--lh-device-scale: 0.75;
+	}
 }
 
 /* Fork (owner, 2026-12-04): on a phone there are no floating windows. An

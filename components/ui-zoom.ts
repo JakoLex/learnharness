@@ -8,7 +8,7 @@
  */
 
 export const UI_ZOOM_KEY = "lh.uiZoom";
-export const UI_ZOOM_MIN = 0.8;
+export const UI_ZOOM_MIN = 0.5; // owner 2026-12-11: down to 50 % (was 80 %)
 export const UI_ZOOM_MAX = 1.5;
 export const UI_ZOOM_STEP = 0.05;
 
