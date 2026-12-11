@@ -261,7 +261,9 @@ body {
    the boot script in app/layout.tsx) multiplies on top.
    Touch screens (owner, 2026-12-11: "vor allem am iPad, Handy, die
    Überschrift ist riesig und das Check und Text Fenster auch" — "Nur iPad +
-   iPhone") start 25 % smaller: --lh-device-scale 0.75 under pointer: coarse.
+   iPhone") start smaller: --lh-device-scale under pointer: coarse. First
+   0.75; the same evening "Mach's um die Hälfte größer wieder" — "Halb
+   zurück: 87,5 %", so 0.875 (14px root on an iPad).
    Mac/PC stay as they are. Fields keep their 16px floor below (iOS zoom). */
 html {
 	--lh-device-scale: 1;
@@ -269,7 +271,7 @@ html {
 }
 @media (pointer: coarse) {
 	html {
-		--lh-device-scale: 0.75;
+		--lh-device-scale: 0.875;
 	}
 }
 

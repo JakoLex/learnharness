@@ -30,13 +30,27 @@ describe("the demo browser's home (fork, 2026-12-04)", () => {
 	});
 });
 
-describe("touch screens start 25 % smaller (owner 2026-12-11: \"Nur iPad + iPhone\")", () => {
-	it("the root font size carries --lh-device-scale, 0.75 under pointer: coarse, 1 elsewhere", async () => {
+describe("touch screens start smaller (owner 2026-12-11: \"Nur iPad + iPhone\", then \"Halb zurück: 87,5 %\")", () => {
+	it("the root font size carries --lh-device-scale, 0.875 under pointer: coarse, 1 elsewhere", async () => {
 		const { readFileSync } = await import("node:fs");
 		const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
 		const root = css.match(/\nhtml \{\n\t--lh-device-scale: 1;\n\tfont-size: ([^;]+);/);
 		assert.ok(root, "the html rule sets the default scale and the font size");
 		assert.match(root[1] ?? "", /var\(--lh-device-scale\) \* var\(--lh-ui-zoom, 1\)\)$/);
-		assert.match(css, /@media \(pointer: coarse\) \{\n\thtml \{\n\t\t--lh-device-scale: 0\.75;\n\t\}\n\}/);
+		assert.match(css, /@media \(pointer: coarse\) \{\n\thtml \{\n\t\t--lh-device-scale: 0\.875;\n\t\}\n\}/);
+	});
+});
+
+describe("full-width cards on touch screens (owner 2026-12-11: \"Check unten von ganz links nach rechts\", \"Nur iPad + iPhone\")", () => {
+	it("a touch device with a card in the dock spans the transcript's text column; otherwise the default rules apply", async () => {
+		const { touchDockWidth } = await import("../components/touch-dock.ts");
+		// Full transcript width: the block less 1rem (dockContainerMax).
+		assert.equal(touchDockWidth(true, true, 1180, 14, null), 1166);
+		// A set transcript width caps it (rem × root size).
+		assert.equal(touchDockWidth(true, true, 1180, 14, 50), 700);
+		// Mouse devices, the bare composer and an unmeasured block: no override.
+		assert.equal(touchDockWidth(false, true, 1180, 14, null), null);
+		assert.equal(touchDockWidth(true, false, 1180, 14, null), null);
+		assert.equal(touchDockWidth(true, true, 0, 14, null), null);
 	});
 });

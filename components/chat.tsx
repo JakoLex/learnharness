@@ -50,6 +50,7 @@ import { forwardDockWheel, useDockHeight } from "@/components/dock-height";
 import { DOCK_MORPH_EASING, DOCK_MORPH_MS, createDockMorph, createDockWidthMorph } from "@/components/dock-morph";
 import { useAppearance } from "@/components/settings/appearance";
 import { PLAN_ROOM_REM, dockContainerMax, layoutFontKey, planRoomCap, planRoomShift, questionCardGeometry, rootRem, type QuestionLayout } from "@/components/question-layout";
+import { touchDockWidth, useCoarsePointer } from "@/components/touch-dock";
 import { QueuedSteersBody, type QueuedSteerLine } from "@/components/queued-steers";
 import { DictationBar, finishDictation, joinDictation, useDictation, type Dictation } from "@/components/dictation";
 import { useFieldCycle } from "@/components/field-cycle";
@@ -2823,12 +2824,19 @@ export function DockOverlay({
 	// only geometry/font inputs — never typing state (#674).
 	const { appearance } = useAppearance();
 	const adaptive = appearance.adaptiveQuestions && !!pending && !pluginQuestion && !unreadablePlugin;
+	// Touch screens (fork, owner 2026-12-11: "mach das der Check unten von
+	// ganz links nach rechts geht" — "Nur iPad + iPhone"): while a card owns
+	// the dock (question, plugin question, practice problem; folded or not)
+	// the container spans the transcript's text column, and the plan room
+	// does not cap it (components/touch-dock.ts). Null elsewhere.
+	const coarsePointer = useCoarsePointer();
+	const touchW = touchDockWidth(coarsePointer, ownsDock, blockW, rem, appearance.transcriptMaxWidth);
 	// Full: the card's shell may line up with the transcript's text column
 	// (dockContainerMax: block - 1rem); a set width caps it there. With a
 	// plan, the diagram keeps PLAN_ROOM_REM in the right flank (fork, owner
 	// 2026-12-05): the card widens only that far, moving left if it must.
 	const planRoom = PLAN_ROOM_REM * rem;
-	const containerMax = Math.min(
+	const containerMax = touchW ?? Math.min(
 		dockContainerMax(blockW, rem, appearance.transcriptMaxWidth),
 		plan ? planRoomCap(blockW, rem, planRoom, MARGIN_GAP) : Infinity,
 	);
@@ -2845,10 +2853,13 @@ export function DockOverlay({
 	const adaptedW = adaptive && expanded && !revealPending && questionLayout && questionLayout.width + geometry.chrome > DOCK_W
 		? questionLayout.width + geometry.chrome
 		: null;
-	const dockW = Math.min(adaptedW ?? DOCK_W, blockW || Infinity);
+	// The widened container: the touch width wins over the solved one.
+	const wideW = touchW ?? adaptedW;
+	const dockW = Math.min(wideW ?? DOCK_W, blockW || Infinity);
 	// Only a widened card moves; the default width keeps today's centered
-	// dock (a narrow window fades the diagram as before).
-	const dockShift = plan && adaptedW ? planRoomShift(blockW, dockW, rem, planRoom, MARGIN_GAP) : 0;
+	// dock (a narrow window fades the diagram as before). A touch-wide card
+	// stays centered: no plan room to keep.
+	const dockShift = plan && adaptedW && touchW === null ? planRoomShift(blockW, dockW, rem, planRoom, MARGIN_GAP) : 0;
 	const flankW = Math.round(blockW / 2 - dockW / 2 - 2 * MARGIN_GAP + dockShift);
 	const dockRef = useRef<HTMLDivElement>(null);
 	const widthMorphRef = useRef<ReturnType<typeof createDockWidthMorph> | null>(null);
@@ -3071,7 +3082,7 @@ export function DockOverlay({
 	// measured its natural target at the final width; same duration/easing.
 	useIsoLayoutEffect(() => {
 		const el = dockRef.current;
-		if (el) widthMorphRef.current?.layout(el, adaptedW ?? DOCK_W, measureBlock);
+		if (el) widthMorphRef.current?.layout(el, wideW ?? DOCK_W, measureBlock);
 	});
 
 	// Fork (owner, 2026-12-04): on a phone an expanded question takes the
@@ -3083,16 +3094,16 @@ export function DockOverlay({
 			<div ref={blockRef} className="relative bg-background pb-5">
 				<div
 					ref={dockRef}
-					data-dock-width={adaptedW ?? undefined}
+					data-dock-width={wideW ?? undefined}
 					data-dock-shift={dockShift || undefined}
 					className={DOCK}
 					style={{
-						...(adaptedW ? { maxWidth: adaptedW } : {}),
+						...(wideW ? { maxWidth: wideW } : {}),
 						// A pending native question places the container by an
 						// explicit left margin (centered less the plan room's
 						// shift), so moving left eases with the width morph.
 						...(adaptive ? {
-							marginLeft: `calc(50% - min(${adaptedW ?? DOCK_W}px, 100%) / 2 - ${dockShift}px)`,
+							marginLeft: `calc(50% - min(${wideW ?? DOCK_W}px, 100%) / 2 - ${dockShift}px)`,
 							marginRight: "auto",
 							transition: `margin-left ${DOCK_MORPH_MS}ms ${DOCK_MORPH_EASING}`,
 						} : {}),
