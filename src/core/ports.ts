@@ -86,7 +86,7 @@ export interface ChatStore {
 	/** Rename a session (the header's click-to-edit title, 2026-09-17).
 	 * Like saveSettings: a rename is NOT conversation activity — updatedAt
 	 * stays put, so sidebar order never churns on a rename. The source
-	 * (fork, 2026-12-12) defaults to "user"; the title writer passes its own. */
+	 * defaults to "user"; the title writer passes its own. */
 	renameChat(id: string, title: string, source?: import("./contracts.ts").ChatTitleSource): ChatRecord;
 	/** Delete the session record entirely (session-deletion wave 6, owner
 	 *  2026-09-22). False when the id is unknown. The graph-ledger purge and

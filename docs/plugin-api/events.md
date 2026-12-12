@@ -50,6 +50,10 @@ export interface ServerEvents {
     };
     "activity-changed": Record<string, never>;
     "chats-changed": Record<string, never>;
+    "chat-title": {
+        chatId: string;
+        title: string;
+    };
     "sources-changed": Record<string, never>;
     "subscriptions-changed": Record<string, never>;
     "record-changed": {
@@ -81,6 +85,9 @@ export interface ServerEvents {
 - ["jobs-changed".chatId](#serverevents-jobs-changedchatid)
 - ["activity-changed"](#serverevents-activity-changed)
 - ["chats-changed"](#serverevents-chats-changed)
+- ["chat-title"](#serverevents-chat-title)
+- ["chat-title".chatId](#serverevents-chat-titlechatid)
+- ["chat-title".title](#serverevents-chat-titletitle)
 - ["sources-changed"](#serverevents-sources-changed)
 - ["subscriptions-changed"](#serverevents-subscriptions-changed)
 - ["record-changed"](#serverevents-record-changed)
@@ -161,6 +168,31 @@ The session list changed (create, delete, title).
 
 ```ts
 "chats-changed": Record<string, never>;
+```
+
+### ServerEvents "chat-title"
+
+A session's title changed (the title writer);
+the open session's header adopts it. The list still refetches on
+chats-changed.
+
+```ts
+"chat-title": {
+    chatId: string;
+    title: string;
+};
+```
+
+### ServerEvents "chat-title".chatId
+
+```ts
+chatId: string;
+```
+
+### ServerEvents "chat-title".title
+
+```ts
+title: string;
 ```
 
 ### ServerEvents "sources-changed"

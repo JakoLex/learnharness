@@ -21,7 +21,7 @@ export interface ServerEvents {
 	"activity-changed": Record<string, never>;
 	/** The session list changed (create, delete, title). */
 	"chats-changed": Record<string, never>;
-	/** A session's title changed (fork, owner 2026-12-12: the title writer);
+	/** A session's title changed (the title writer);
 	 *  the open session's header adopts it. The list still refetches on
 	 *  chats-changed. */
 	"chat-title": { chatId: string; title: string };

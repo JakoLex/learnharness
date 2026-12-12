@@ -21,7 +21,7 @@ import type { LearnerProfileSnapshot } from "../learner-profile.ts";
  * graph writes. Reading an absent kind does not require a record migration. */
 export type ChatKind = "teach" | "practice";
 
-/** Where a session's title came from (fork, owner 2026-12-12): "prompt" =
+/** Where a session's title came from: "prompt" =
  * the first prompt (createChat); "reply" / "plan" = written by the title
  * writer after the first reply / once the plan stands; "user" = renamed by
  * hand or regenerated on request. Absent = a session from before title
