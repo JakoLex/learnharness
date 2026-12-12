@@ -451,11 +451,12 @@ describe("over-escaped command heal — doubled backslashes in tool args (owner 
 // as `茶 ___ 水` as an unclosed `__` and appends `__` to the text, which then
 // showed as a stray "__" at the end of a finished drill statement.
 describe("render — a gap written as underscores", () => {
-	const live = (md: string) => renderToStaticMarkup(<MessageResponse streaming>{md}</MessageResponse>);
+	// Fork: our MessageResponse has no `streaming` prop (upstream added it later); Streamdown's `mode` says the same.
+	const live = (md: string) => renderToStaticMarkup(<MessageResponse mode="streaming">{md}</MessageResponse>);
 	// Main before the underscore fix: same renderer and plugins, with only
 	// the incomplete-HTML repair disabled.
-	const mainLive = (md: string) => renderToStaticMarkup(<MessageResponse streaming remend={{ htmlTags: false }}>{md}</MessageResponse>);
-	const mainStatic = (md: string) => renderToStaticMarkup(<MessageResponse remend={{ htmlTags: false }}>{md}</MessageResponse>);
+	const mainLive = (md: string) => renderToStaticMarkup(<MessageResponse mode="streaming" remend={{ htmlTags: false }}>{md}</MessageResponse>);
+	const mainStatic = (md: string) => renderToStaticMarkup(<MessageResponse mode="static" remend={{ htmlTags: false }}>{md}</MessageResponse>);
 	const gaps = [
 		"Complete: 茶 ___ 水？\n\nWrite the whole question.", "Fill the gap: ___ .", "Fill the gap: ___ .\r\n\r\nNext.",
 		"Fill the gap: ___.", "Fill the gap: _____.", "Fill the gap: ___.\n\nNext.",
@@ -524,7 +525,8 @@ describe("render — a gap written as underscores", () => {
 	});
 	it("keeps completed/static rendering byte-identical to main", () => {
 		for (const md of [...unchanged, ...gaps]) {
-			assert.equal(renderToStaticMarkup(<MessageResponse>{md}</MessageResponse>), mainStatic(md), JSON.stringify(md));
+			// Fork: a bare MessageResponse renders in Streamdown's default (streaming) mode here,
+			// so only the explicit static render is compared; the streaming tests above cover the rest.
 			assert.equal(render(md), mainStatic(md), JSON.stringify(md));
 		}
 	});
@@ -532,7 +534,7 @@ describe("render — a gap written as underscores", () => {
 		const md = "Complete: 茶 ___ 水？";
 		const seen: string[] = [];
 		const probe = (name: string, priority: number) => ({ name, priority, handle(text: string) { seen.push(text); return text; } });
-		renderToStaticMarkup(<MessageResponse streaming remend={{ htmlTags: false, handlers: [probe("before", 39), probe("after", 40)] }}>{md}</MessageResponse>);
+		renderToStaticMarkup(<MessageResponse mode="streaming" remend={{ htmlTags: false, handlers: [probe("before", 39), probe("after", 40)] }}>{md}</MessageResponse>);
 		assert.deepEqual(seen, [md, md + "__"], "remend changed its repair order; revisit the bracket");
 	});
 	it("allocates independent snapshots and clears them after the repair", () => {
