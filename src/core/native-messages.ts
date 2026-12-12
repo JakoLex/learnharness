@@ -37,6 +37,7 @@ import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { AssistantMessage, ImageContent, Message, TextContent, ToolResultMessage, UserMessage } from "@earendil-works/pi-ai";
 import type { PluginSubmissionImages, PluginSubmissionOccurrence } from "./plugin-submissions.ts";
 import { ImmutableReadCache } from "./immutable-data.ts";
+import { closeBacktickMath, closeBacktickMathDeep } from "./backtick-math.ts";
 import { QUESTION_TOOLS, type PendingQuestion } from "./pending.ts";
 import { pluginProblemForCall, readPluginProblemSubmission, type PluginProblemSnapshot } from "./plugin-problems.ts";
 import { CLAUDE_CODE_PROVIDER } from "./contracts/claude-code.ts";
@@ -729,6 +730,30 @@ function resultIdsFrom(messages: readonly AgentMessage[]): Set<string> {
 	return ids;
 }
 
+/** Fork (owner, 2026-12-12): the model reads its earlier answers with inline
+ *  math closed by a dollar, not the backtick it sometimes wrote, so the slip
+ *  is not copied (core/backtick-math.ts). Deterministic; the record keeps
+ *  the original. Unchanged messages are returned as they are. */
+function closeAssistantMath(message: AssistantMessage): AssistantMessage {
+	let changed = false;
+	const content = message.content.map((block) => {
+		if (block.type === "text") {
+			const text = closeBacktickMath(block.text);
+			if (text === block.text) return block;
+			changed = true;
+			return { ...block, text };
+		}
+		if (block.type === "toolCall") {
+			const args = closeBacktickMathDeep(block.arguments);
+			if (args === block.arguments) return block;
+			changed = true;
+			return { ...block, arguments: args };
+		}
+		return block;
+	});
+	return changed ? { ...message, content } : message;
+}
+
 function expandUserCitations(message: UserMessage): UserMessage {
 	if (typeof message.content === "string") return { ...message, content: expandCitationsForModel(message.content) };
 	return { ...message, content: message.content.map((block) => (block.type === "text" ? { ...block, text: expandCitationsForModel(block.text) } : block)) };
@@ -741,6 +766,8 @@ function expandUserCitations(message: UserMessage): UserMessage {
  *
  * - user / assistant / toolResult pass through VERBATIM — signatures,
  *   usage, provider stamps all native — minus our record-`id` field.
+ *   Fork exception (2026-12-12): inline math an assistant closed with a
+ *   backtick reads closed with a dollar (closeAssistantMath).
  * - markers flatten to a user message carrying their content (the
  *   canonical text single-sourced in core/contracts); plan blocks are
  *   UI-only and filtered.
@@ -827,7 +854,9 @@ export function toLlmMessages(messages: readonly AgentMessage[], language?: Tuto
 		const { id: _id, cliContextWindow: _cliContextWindow, lhQuestions: _lhQuestions, lhQuestionOccurrence: _lhQuestionOccurrence, ...native } = m as LhMessage;
 		// Learner citations are links in the record; the wire carries them
 		// expanded (core/citations.ts) — the one model-facing rewrite.
-		const wire = role === "user" ? expandUserCitations(native as UserMessage) : (native as Message);
+		const wire = role === "user" ? expandUserCitations(native as UserMessage)
+			: role === "assistant" ? closeAssistantMath(native as AssistantMessage)
+			: (native as Message);
 		out.push(!de ? wire : role === "toolResult" ? germanTextParts(wire) : role === "user" ? germanCitationBlock(wire) : wire);
 		// Repair unanswered calls from completed generations, not calls in
 		// failed generations. Pi filters error/aborted assistants itself;

@@ -41,3 +41,9 @@ In labelled answer/Why reveals, only the first direct paragraph is inline with i
 - `tests/tool-content-interaction.test.tsx`: selection/submission/persistence/reveal and paragraphs.
 
 `scripts/replay-tool-rendering-corpus.ts` can replay a separately supplied frozen corpus offline, checking hashes and source/render/answer preservation. Corpus collection and larger diagnostic runs are not prerequisites for unit tests. The Markdown, card, practice, shape, and grading suites remain relevant.
+
+## Fork: inline math closed with a backtick
+
+Owner-approved 2026-12-12. Qwen 4 sometimes ends inline math with a backtick (`$\Theta_3` instead of `$\Theta_3$`) and then copies the slip from the history. `closeBacktickMath` (`src/core/backtick-math.ts`) repairs exactly that shape: a single unescaped `$` outside code, TeX-looking content, and a single backtick right after it followed by whitespace, closing punctuation or the line end. Fenced code and `$$` display math are skipped.
+
+Unlike the display-only recoveries above, it runs in two places: `MessageResponse` (all prose and tool content, plus the collapsed question preview) and `toLlmMessages`, where assistant text and tool-call arguments reach the model repaired, so the slip is not copied. It is deterministic and the saved record keeps the original. Checked on 5,569 saved model texts: 19 repairs, all of this shape, none missed.

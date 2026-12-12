@@ -37,7 +37,7 @@ import {
 } from "streamdown";
 import { mdComponents } from "@/components/md-blocks";
 import { rehypeBookCitations } from "@/components/book-citations";
-import { frameDisplayMath, repairMathForDisplay, transformMathDelimiters } from "@/src/core";
+import { closeBacktickMath, frameDisplayMath, repairMathForDisplay, transformMathDelimiters } from "@/src/core";
 import { rehypeGluePunctuation } from "@/components/md-nobreak";
 import { gapBlanksHandlers } from "@/components/md-gap-blanks";
 
@@ -398,9 +398,11 @@ export const MessageResponse = memo(
     // Legacy backslash delimiters are converted in a single linear scan;
     // native dollar math passes through to Streamdown unchanged. Incomplete
     // legacy spans are left for a later render when their closer arrives.
+    // Fork (owner, 2026-12-12): inline math closed with a backtick is
+    // closed with a dollar first (core/backtick-math.ts).
     const content =
       typeof children === "string"
-        ? frameDisplayMath(transformMathDelimiters(children))
+        ? frameDisplayMath(transformMathDelimiters(closeBacktickMath(children)))
         : children;
 
     return (
