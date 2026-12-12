@@ -21,12 +21,21 @@ import type { LearnerProfileSnapshot } from "../learner-profile.ts";
  * graph writes. Reading an absent kind does not require a record migration. */
 export type ChatKind = "teach" | "practice";
 
+/** Where a session's title came from (fork, owner 2026-12-12): "prompt" =
+ * the first prompt (createChat); "reply" / "plan" = written by the title
+ * writer after the first reply / once the plan stands; "user" = renamed by
+ * hand or regenerated on request. Absent = a session from before title
+ * writing: the automatic writer leaves it alone. */
+export type ChatTitleSource = "prompt" | "reply" | "plan" | "user";
+
 /** One persisted native session under data/chats/<id>.json. Messages retain
  * native agent history; transcript rendering groups them into a separate view.
  * Usage, images, plan state and side conversations are session-owned records. */
 export interface ChatRecord {
 	id: string;
 	title: string;
+	/** See ChatTitleSource. */
+	titleSource?: ChatTitleSource;
 	createdAt: string;
 	updatedAt: string;
 	messages: LhMessage[];

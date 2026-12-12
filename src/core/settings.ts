@@ -65,6 +65,10 @@ export const BACKGROUND_MODEL_ROLES = [
 	// map against the agreed scope and runs the end check (agent/plan-review.ts);
 	// foreground like checkReviewer.
 	"planReviewer",
+	// The title writer (fork, owner 2026-12-12): names a session after its
+	// first reply and once its plan stands (server/chat-titles.ts); cheap
+	// slot, thinking off unless overridden.
+	"titleWriter",
 ] as const;
 
 export type BackgroundModelRole = (typeof BACKGROUND_MODEL_ROLES)[number];
@@ -356,6 +360,7 @@ export const ROLE_SLOT: Readonly<Record<ModelRole, ModelSlotName>> = {
 	sideQuestion: "strong", // the conversation chain, like prober/teacher (resolveSideQuestionSpec)
 	checkReviewer: "strong", // reviews the tutors' graded questions (agent/check-review.ts)
 	planReviewer: "strong", // reviews the plan's coverage + the end check (agent/plan-review.ts)
+	titleWriter: "cheap", // names sessions (server/chat-titles.ts)
 };
 
 /** General settings — app-level behavior. Version DISPLAY and plans login

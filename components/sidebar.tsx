@@ -682,6 +682,19 @@ function SessionsSidebar() {
 	// then lh:chat-renamed patches every listener (this sidebar's own
 	// listener patches the snapshot instantly; an open chat header hears
 	// it too). Esc discards; empty commit discards (the header's rules).
+	// "Regenerate title" (fork, 2026-12-12): the server writes and saves it;
+	// the same lh:chat-renamed event then patches the header.
+	const regenerateTitle = useCallback(async (id: string) => {
+		try {
+			const res = await apiFetch(`/api/chats/${id}/title`, { method: "POST" });
+			const body = (await res.json().catch(() => null)) as { title?: string; error?: string } | null;
+			if (!res.ok || !body?.title) throw new Error(body?.error ?? `regenerate failed: ${res.status}`);
+			window.dispatchEvent(new CustomEvent("lh:chat-renamed", { detail: { id, title: body.title } }));
+		} catch (err) {
+			console.error("regenerate title failed:", err); // keep the old title
+		}
+	}, []);
+
 	const commitRename = useCallback(async (id: string, next: string) => {
 		setRenamingId(null);
 		const t = next.trim();
@@ -1195,6 +1208,21 @@ function SessionsSidebar() {
 							className="flex items-center rounded-lg px-2.5 py-1.5 text-left text-foreground transition-colors hover:bg-accent"
 						>
 							Rename
+						</button>
+						{/* Regenerate title (fork, owner 2026-12-12): the title writer
+						    names the session afresh (server/chat-titles.ts); the
+						    result patches the list and the header like a rename. */}
+						<button
+							type="button"
+							data-testid="ctx-regenerate-title"
+							onClick={() => {
+								const id = ctxChatId;
+								setCtxChatId(null);
+								if (id) void regenerateTitle(id);
+							}}
+							className="flex items-center rounded-lg px-2.5 py-1.5 text-left text-foreground transition-colors hover:bg-accent"
+						>
+							Regenerate title
 						</button>
 						{/* Export as Markdown (owner, release polish 2026-10-06): the
 					    session-markdown engine's user-facing debut — same-origin

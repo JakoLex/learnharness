@@ -65,6 +65,7 @@ The teaching loop is upstream's:
 - The tutor always answers visibly after you answer a check.
 - A learner profile per account keeps learning preferences and recurring stumbling blocks. Quiz and free-text answers can each be switched on or off.
 - German learners get a German prompt set, German tool descriptions and German harness messages.
+- Sessions name themselves: a short title after the first reply, sharpened once the plan stands. Titles you set stay; *Regenerate title* in the session menu writes a new one ([session titles](docs/session-titles.md)).
 
 **Answering**
 - Paste or drop images into any answer field.

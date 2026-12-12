@@ -24,7 +24,8 @@ declare const BACKGROUND_MODEL_ROLES: readonly [
     "auditor",
     "sideQuestion",
     "checkReviewer",
-    "planReviewer"
+    "planReviewer",
+    "titleWriter"
 ];
 ```
 

@@ -460,6 +460,11 @@ export function Chat({
 		window.addEventListener("lh:chat-renamed", onRenamed);
 		return () => window.removeEventListener("lh:chat-renamed", onRenamed);
 	}, [chatId]);
+	// Fork (owner, 2026-12-12): the title writer renames on the server; the
+	// open session's header adopts it.
+	useServerEvent("chat-title", (p) => {
+		if (p.chatId === chatId) setTitleText((prev) => (p.title !== prev ? p.title : prev));
+	});
 
 	// The Esc chain's last link: abort the turn. The background runner
 	// decoupled turns from views, so the abort is ALWAYS the remote kill
