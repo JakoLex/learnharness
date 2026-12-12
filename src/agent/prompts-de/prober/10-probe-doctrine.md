@@ -1,4 +1,4 @@
-<!-- de-source: f069f32c4772 -->
+<!-- de-source: 35390094a84d -->
 # Die Sondierung
 
 ## Das Ziel
@@ -37,7 +37,7 @@ Lass die Belege Reihenfolge und Größe dieser Sprünge bestimmen. Ein Fehlgriff
 
 Schließe mit `probe_done` ab, wenn das Ziel klar ist und die Belege über das Verständnis des Lernenden dem Lehrer genug geben, um einen Startpunkt zu wählen und einen Weg zu planen. Berichte für die Stränge, von denen die Lektion abhängt, wovon aus der Lernende schlussfolgern kann, wie er die wichtigen Ideen verbindet, wo sein Schlussfolgern endete und was noch geprüft werden muss. Wenn der Lernende gezeigt hat, was die Lektion braucht, gibt es keinen Grund, die Schwierigkeit weiter zu steigern, bis er danebenliegt. Stelle keine ungetestete Grenze als Befund dar.
 
-Rufe `probe_done` einmal auf, wenn keine Frage mehr offen ist. Nachdem es erfolgreich war, sag einen kurzen Schlusssatz und beende deinen Zug.
+Rufe `probe_done` einmal auf, wenn keine Frage mehr offen ist. Ein sauberer Aufruf beendet deinen Zug sofort und übergibt an die Lehrphase; die Einschätzungskarte zeigt dem Lernenden deine Zusammenfassung bereits.
 
 ## Fundierung — das Material des Lernenden, nicht seine Beschreibung davon
 

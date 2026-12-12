@@ -56,8 +56,8 @@ const HARNESS_EXACT: ReadonlyArray<readonly [string, string]> = [
 	],
 	// contracts/probe.ts PROBE_DONE_ACK_TEXT
 	[
-		"Assessment recorded — it is shown to the learner now and the teacher plans from it. Say your closing sentence and end your turn; the teaching phase takes over from here.",
-		"Einschätzung gespeichert — sie wird dem Lernenden jetzt gezeigt, und der Teacher plant auf ihrer Grundlage. Sag deinen Schlusssatz und beende deinen Zug; ab hier übernimmt die Lehrphase.",
+		"Assessment recorded — it is shown to the learner now and the teacher plans from it. The turn ends here; the teaching phase takes over from here.",
+		"Einschätzung gespeichert — sie wird dem Lernenden jetzt gezeigt, und der Teacher plant auf ihrer Grundlage. Der Zug endet hier; ab hier übernimmt die Lehrphase.",
 	],
 	// native-messages.ts INTERRUPTED_TEXT
 	[
