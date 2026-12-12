@@ -136,6 +136,10 @@ const HARNESS_EXACT: ReadonlyArray<readonly [string, string]> = [
 	["Reading thinking images:", "Bilder der Überlegungen beim Lesen:"],
 	// agent/tools/graph.ts fixed results
 	["The knowledge graph is empty — no session has contributed propositions yet.", "Der Wissensgraph ist leer — noch keine Sitzung hat Aussagen beigetragen."],
+	// agent/plan-review.ts end-check results and tools/plan.ts coverage_review
+	["The coverage check could not run. Tell him, and offer to go through the agreed scope with him yourself.", "Die Abdeckungsprüfung konnte nicht laufen. Sag es ihm und biete an, den vereinbarten Umfang selbst mit ihm durchzugehen."],
+	["Coverage check: nothing is missing — everything in the agreed scope was taught and checked. Tell him so.", "Abdeckungsprüfung: Es fehlt nichts — alles aus dem vereinbarten Umfang wurde gelehrt und geprüft. Sag ihm das."],
+	["There is no plan map yet — nothing to check.", "Es gibt noch keine Plan-Karte — nichts zu prüfen."],
 ];
 
 /** Fixed pieces inside longer harness texts (replaced wherever they occur). */
@@ -151,6 +155,13 @@ const HARNESS_PHRASES: ReadonlyArray<readonly [string, string]> = [
 	[
 		"[SESSION HISTORY COMPACTED] The transcript before this point was summarized to fit the context window; the summary below replaces it. Everything after this message is the verbatim recent transcript.",
 		"[SESSION HISTORY COMPACTED] Das Transkript vor dieser Stelle wurde zusammengefasst, damit es ins Kontextfenster passt; die Zusammenfassung unten ersetzt es. Alles nach dieser Nachricht ist das wörtliche jüngste Transkript.",
+	],
+	// agent/plan-review.ts COVERAGE_NUDGE (inside the begin_node JSON result — no double quotes)
+	[
+		"This is the last node on the map you had not started yet. Once it is taught and checked, ask him with ask_user_question " +
+			"whether you should check that everything in the agreed scope was covered; call coverage_review only if he says yes.",
+		"Das ist der letzte Knoten der Karte, den du noch nicht begonnen hattest. Sobald er gelehrt und geprüft ist, frag ihn mit ask_user_question, " +
+			"ob du prüfen sollst, dass alles aus dem vereinbarten Umfang drankam; rufe coverage_review nur auf, wenn er Ja sagt.",
 	],
 	// agent/tools/plan.ts PLAN_NODE_IDS_REMINDER (inside the plan_init JSON result)
 	[
@@ -276,6 +287,12 @@ const HARNESS_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
 	[/^Check review: this question was NOT shown to the learner\. The reviewer found:$/m, "Check-Review: Diese Frage wurde dem Lernenden NICHT gezeigt. Der Reviewer hat gefunden:"],
 	[/^Check review: this problem was NOT shown to the learner\. The reviewer found:$/m, "Check-Review: Diese Aufgabe wurde dem Lernenden NICHT gezeigt. Der Reviewer hat gefunden:"],
 	[/^Fix it and pose it again — the learner has not seen it, so it needs no mention\.$/m, "Korrigiere sie und stelle sie erneut — der Lernende hat sie nicht gesehen, sie braucht also keine Erwähnung."],
+	// agent/plan-review.ts planRejectedResult and coverageResultText (head and
+	// tail; the reviewer's findings between them stay as written)
+	[/^Plan review: this plan was NOT saved or shown to the learner\. Parts of the agreed scope have no node:$/m, "Plan-Review: Dieser Plan wurde NICHT gespeichert und dem Lernenden NICHT gezeigt. Teile des vereinbarten Umfangs haben keinen Knoten:"],
+	[/^Add a node for each — or, where leaving one out is right for him \(he already holds it, he excluded it\), list it in `omitted` with the reason and name it to him when you present the plan\. Then call plan_init again\.$/m, "Füge für jeden einen Knoten hinzu — oder, wo Weglassen für ihn richtig ist (er beherrscht es schon, er hat es ausgeschlossen), trage ihn mit Grund in `omitted` ein und nenne ihn ihm, wenn du den Plan vorstellst. Rufe dann plan_init erneut auf."],
+	[/^Coverage check — not yet covered:$/m, "Abdeckungsprüfung — noch nicht abgedeckt:"],
+	[/^Tell him plainly what is missing and ask him with ask_user_question whether to go on with it\. If he says yes, add the missing parts to the map \(plan_init\) and teach them like any node\.$/m, "Sag ihm klar, was fehlt, und frag ihn mit ask_user_question, ob ihr damit weitermacht. Wenn er Ja sagt, nimm die fehlenden Teile in die Karte auf (plan_init) und lehre sie wie jeden Knoten."],
 ];
 
 const EXACT = new Map<string, string>([...GERMAN_TOOL_TEXTS, ...HARNESS_EXACT]);

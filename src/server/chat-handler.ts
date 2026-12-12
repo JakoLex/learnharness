@@ -30,6 +30,8 @@ import {
 } from "./jobs.ts";
 import { runPiTurn } from "./pi/ui-stream.ts";
 import { createCheckReviewGate, createModelCheckReviewer } from "../agent/check-review.ts";
+import { createModelCoverageReviewer, createModelPlanReviewer, createPlanReviewGate } from "../agent/plan-review.ts";
+import { bookTools } from "../agent/tools/books.ts";
 import { setFileAccessPolicy } from "../agent/tools/file-access.ts";
 import { fileAccessPolicy } from "./file-access.ts";
 import { collectToolCallIds } from "./pi/call-ids.ts";
@@ -49,6 +51,7 @@ import {
 	graphToolsEnabled,
 	learnerProfileEnabled,
 	checkReviewEnabled,
+	planReviewEnabled,
 	resolveConversationSpec,
 	resolveRoleSpec,
 } from "../core/settings-resolution.ts";
@@ -808,6 +811,14 @@ export async function handleChatInput(
 		? { checkReview: createCheckReviewGate({ review: createModelCheckReviewer({ engine: () => resolveEngine("checkReviewer"), chatId }), chatId }) }
 		: {};
 	const teachShelf = shelf && shelfOn ? { books: shelf, bookFigure: bookFigurePdf } : {};
+	// Fork (owner, 2026-12-12): the plan review + the end check — teacher
+	// only, one gate per turn; the reviewer reads the same shelf the teacher
+	// may (it looks up the table of contents itself).
+	const reviewerBooks = shelf && shelfOn ? () => Object.values(bookTools(shelf)) : undefined;
+	const planReviewOpts = { engine: () => resolveEngine("planReviewer"), chatId, ...(reviewerBooks ? { books: reviewerBooks } : {}) };
+	const planReview = planReviewEnabled(effective)
+		? { planReview: createPlanReviewGate({ reviewPlan: createModelPlanReviewer(planReviewOpts), reviewCoverage: createModelCoverageReviewer(planReviewOpts), chatId }) }
+		: {};
 	// PRACTICE BRANCH (owner design, 2026-10-04): a kind:"practice"
 	// session builds the practitioner from turn 1 — no prober→teacher
 	// split, no plan/question/job tools; the whole registry is
@@ -856,6 +867,7 @@ export async function handleChatInput(
 						...(graphToolsEnabled(effective) ? { graphStore: stores.graphStore, sourceSwitches: currentSourceSwitches } : {}),
 						...teachShelf,
 						...checkReview,
+						...planReview,
 					},
 					agentOpts,
 				)

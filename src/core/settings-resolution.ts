@@ -105,6 +105,9 @@ export interface EffectiveSettings {
 		/** Check review switch as stored (fork, owner 2026-12-09):
 		 *  absent/undefined enabled = ON; consumers use checkReviewEnabled. */
 		checkReview: { enabled?: boolean };
+		/** Plan review switch as stored (fork, owner 2026-12-12):
+		 *  absent/undefined enabled = ON; consumers use planReviewEnabled. */
+		planReview: { enabled?: boolean };
 	};
 	/** The resolved strong/cheap/vision slots: each tier's concrete model or
 	 *  NULL when the tier holds no model (no factory floor — BYOK all the
@@ -269,6 +272,7 @@ export function resolveSettings(record: UserSettings | null): EffectiveSettings 
 			...(agent.tutorLanguage ? { tutorLanguage: agent.tutorLanguage } : {}),
 			learnerProfile: agent.learnerProfile ?? {},
 			checkReview: agent.checkReview ?? {},
+			planReview: agent.planReview ?? {},
 		},
 		models: {
 			strong: resolveSlot(modelsSection.strong),
@@ -353,6 +357,11 @@ export function learnerProfileEnabled(effective: { agent: { learnerProfile: { en
 /** The check review (fork, owner 2026-12-09): ON unless switched off. */
 export function checkReviewEnabled(effective: { agent: { checkReview: { enabled?: boolean } } }): boolean {
 	return effective.agent.checkReview.enabled ?? true;
+}
+
+/** The plan review + end check (fork, owner 2026-12-12): ON unless switched off. */
+export function planReviewEnabled(effective: { agent: { planReview: { enabled?: boolean } } }): boolean {
+	return effective.agent.planReview.enabled ?? true;
 }
 
 export function graphToolsEnabled(effective: {

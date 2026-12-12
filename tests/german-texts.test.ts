@@ -95,6 +95,8 @@ function registries(): AgentTool<any>[] {
 	const base: any = {
 		chatId: "c", chatStore: { getChat: () => null }, jobStore: {}, spawn: () => {}, searchAvailable: () => true,
 		bookFigure: () => "", graphStore: {}, sourceSwitches: () => ({}), books: shelf,
+		// Fork (owner, 2026-12-12): the plan review adds coverage_review to the teacher.
+		planReview: { admit: async () => null, coverage: async () => "" },
 		graph: { chatStore: { getChat: () => null }, graphStore: {} }, jobs: { chatId: "c", jobStore: {}, spawn: () => {}, searchAvailable: () => true },
 	};
 	const sources = { readSourceText: () => "" };

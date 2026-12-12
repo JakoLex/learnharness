@@ -61,6 +61,10 @@ export const BACKGROUND_MODEL_ROLES = [
 	// in the foreground (the learner waits for it); listed for the
 	// schema-level override (agent.models.checkReviewer).
 	"checkReviewer",
+	// The plan reviewer (fork, owner 2026-12-12): reviews the teacher's plan
+	// map against the agreed scope and runs the end check (agent/plan-review.ts);
+	// foreground like checkReviewer.
+	"planReviewer",
 ] as const;
 
 export type BackgroundModelRole = (typeof BACKGROUND_MODEL_ROLES)[number];
@@ -351,6 +355,7 @@ export const ROLE_SLOT: Readonly<Record<ModelRole, ModelSlotName>> = {
 	pdfReader: "vision",
 	sideQuestion: "strong", // the conversation chain, like prober/teacher (resolveSideQuestionSpec)
 	checkReviewer: "strong", // reviews the tutors' graded questions (agent/check-review.ts)
+	planReviewer: "strong", // reviews the plan's coverage + the end check (agent/plan-review.ts)
 };
 
 /** General settings — app-level behavior. Version DISPLAY and plans login
@@ -415,6 +420,12 @@ export interface AgentSettings {
 	 *  recall, problem) before the learner sees it. Absent/undefined enabled
 	 *  = ON. */
 	checkReview?: { enabled?: boolean };
+	/** The plan review (fork, owner 2026-12-12 — agent/plan-review.ts): a
+	 *  second model call checks that the teacher's plan covers the agreed
+	 *  scope (first plan, rewrites that drop nodes), and the end check
+	 *  (coverage_review) the teacher offers after the last node.
+	 *  Absent/undefined enabled = ON. */
+	planReview?: { enabled?: boolean };
 }
 
 /** Markdown-rendering knobs — the bare-bones set (owner decision). */
@@ -850,6 +861,12 @@ function sanitizeAgent(raw: Record<string, unknown>): AgentSettings {
 		const enabled = (raw.checkReview as Record<string, unknown>).enabled;
 		if (enabled === undefined) out.checkReview = {};
 		else if (typeof enabled === "boolean") out.checkReview = { enabled };
+	}
+	// Plan review (fork): the same lenient read.
+	if (raw.planReview !== null && typeof raw.planReview === "object" && !Array.isArray(raw.planReview)) {
+		const enabled = (raw.planReview as Record<string, unknown>).enabled;
+		if (enabled === undefined) out.planReview = {};
+		else if (typeof enabled === "boolean") out.planReview = { enabled };
 	}
 	return out;
 }

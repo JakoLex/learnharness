@@ -63,6 +63,9 @@ export const artifactRenderers: Record<string, ComponentType<ArtifactPartProps>>
 	// the book and page.
 	search_books: ToolCallCard,
 	read_book_page: ToolCallCard,
+	// Fork (owner, 2026-12-12): the end check — a quiet card, its findings
+	// on expand.
+	coverage_review: ToolCallCard,
 	// Fork (owner, 2026-11-27): the teacher starting a plan node — one thin
 	// line "→ <node title>" where the node's teaching begins.
 	begin_node: NodeStartLine,

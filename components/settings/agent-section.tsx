@@ -223,6 +223,13 @@ export function composeCheckReview(agent: AgentSettings | undefined, on: boolean
 	return { ...agent, checkReview: { enabled: on } };
 }
 
+/** Compose the plan-review switch (fork, owner 2026-12-12 —
+ *  agent/plan-review.ts): absent = on; the write is explicit either way.
+ *  Pure — exported for tests. */
+export function composePlanReview(agent: AgentSettings | undefined, on: boolean): AgentSettings {
+	return { ...agent, planReview: { enabled: on } };
+}
+
 /** Compose the tutor language (fork, owner): "auto" drops the key —
  *  absence is Automatic; "de"/"en" pin it. Pure — exported for tests. */
 export function composeTutorLanguage(agent: AgentSettings | undefined, language: "auto" | "de" | "en"): AgentSettings {
@@ -1005,6 +1012,18 @@ export function AgentSection({
 				>
 					<Toggle checked={agent?.checkReview?.enabled ?? true} label="check review"
 						onChange={(on) => onSectionChange(composeCheckReview(agent, on))} />
+				</SettingsRow>
+				{/* The plan review (fork, owner 2026-12-12): a reviewer checks that
+				    the teacher's plan covers the agreed scope, and — when you say
+				    yes at the end — that everything was taught. Persisted as
+				    agent.planReview.enabled; absent = on. */}
+				<SettingsRow
+					label="Plan review"
+					hint="A reviewer checks that the lesson plan covers everything you agreed on — and at the end, if you want, that it was all taught"
+					testid="plan-review-row"
+				>
+					<Toggle checked={agent?.planReview?.enabled ?? true} label="plan review"
+						onChange={(on) => onSectionChange(composePlanReview(agent, on))} />
 				</SettingsRow>
 				{/* The tutor language (fork, owner): pinned German/English or
 				    Automatic (recognized from your own messages). Persisted as

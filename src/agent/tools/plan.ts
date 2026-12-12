@@ -1,10 +1,22 @@
 import { Type } from "typebox";
-import type { AgentTool } from "@earendil-works/pi-agent-core";
+import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 import { serverExecute } from "../tool-execute.ts";
 import type { BeginNodeResult, PlanToolResult, PlanTree } from "../../core/contracts.ts";
+import { derivePlanStatusesLh } from "../../core/contracts.ts";
 import type { ChatStore } from "../../core/ports.ts";
 import { createTree, PlanTreeError } from "../../core/plan-tree.ts";
 import { parseMermaidPlan } from "./mermaid-plan.ts";
+import {
+	answeredChecks,
+	COVERAGE_NUDGE,
+	coverageLedger,
+	latestOmissions,
+	omissionsOf,
+	planScope,
+	teachingText,
+	type PlanReviewGate,
+	type PlanSubject,
+} from "../plan-review.ts";
 
 /** The binding-id reminder riding plan_init's slim content (owner,
  *  2026-10-09): plan_init is the exact moment the node ids become
@@ -26,6 +38,9 @@ export interface PlanToolContext {
 	chatId: string;
 	/** The storage port plan tools persist through. */
 	chatStore: ChatStore;
+	/** Fork (owner, 2026-12-12): the turn's plan review + the end check —
+	 *  present when the switch is on (agent/plan-review.ts). */
+	planReview?: PlanReviewGate;
 }
 
 /**
@@ -65,9 +80,77 @@ const planInitInput = Type.Object({
 			"The only strict rule: ids are permanent lowercase slugs (a-z, 0-9, hyphens/underscores) — checks reference them via nodeId. " +
 			"Titles are free single-line text; `-->` means 'from = prerequisite' (chains fine); no subgraphs, styles, or classes.",
 	}),
+	omitted: Type.Optional(
+		Type.Array(
+			Type.Object({
+				section: Type.String({ minLength: 1, description: "The part of the agreed material left off the map, e.g. its section number and title." }),
+				reason: Type.String({ minLength: 1, description: "Why it is left out, in one sentence (he already holds it, he excluded it, …)." }),
+			}),
+			{
+				description:
+					"Parts of the agreed scope you deliberately leave off the map, each with its reason. Name them to the learner when you present the plan — he decides. Leave it out when nothing is omitted.",
+			},
+		),
+	),
 });
 
+/** The plan review's subject for this call, or null when no review is due:
+ *  the first plan, and a rewrite that drops nodes (owner 2026-12-12 — pure
+ *  additions go through without a wait). */
+function planReviewSubject(record: { messages: import("../../core/native-messages.ts").LhMessage[]; tree?: PlanTree }, next: PlanTree, omitted: PlanSubject["omitted"]): PlanSubject | null {
+	const previous = record.tree?.nodes ?? [];
+	const nodes = next.nodes.map((n) => ({ id: n.id, title: n.title }));
+	if (previous.length === 0) return { scope: planScope(record.messages), nodes, omitted };
+	const kept = new Set(next.nodes.map((n) => n.id));
+	const dropped = previous.filter((n) => !kept.has(n.id));
+	if (dropped.length === 0) return null;
+	const ledger = new Map(coverageLedger(record.tree!, record.messages).map((n) => [n.id, n]));
+	return {
+		scope: planScope(record.messages),
+		nodes,
+		omitted,
+		removed: dropped.map((n) => {
+			const l = ledger.get(n.id);
+			return { id: n.id, title: n.title, begun: l?.begun ?? false, answeredChecks: l ? answeredChecks(l) : 0 };
+		}),
+	};
+}
+
 export function planTools(ctx: PlanToolContext): Record<string, AgentTool<any>> {
+	const savePlan = serverExecute("plan_init", planInitInput, async ({ mermaid }) => {
+		const { chatId, chatStore } = ctx;
+		const record = chatStore.getChat(chatId);
+		if (!record) return { ok: false, error: `Chat not found: ${chatId}` };
+
+		const parsed = parseMermaidPlan(mermaid);
+		if (!parsed.ok || !parsed.plan) {
+			// The parser collects every problem; the teacher fixes and retries.
+			// No tree echo — the model needs the problems, not a restatement of
+			// the map it is rewriting (owner, context diet 2026-10-09).
+			return { ok: false, error: parsed.problems.join("\n") };
+		}
+		try {
+			// createTree validates the structure (duplicate ids, missing
+			// edge endpoints, self-loops, cycles → PlanTreeError).
+			const next = createTree(parsed.plan.nodes, parsed.plan.edges);
+			chatStore.saveTree(chatId, next);
+			// Context diet: content = the validated nodeIds + the reminder (the
+		// ids just became binding for every quiz/explain call); details =
+			// the full tree for the record/UI — the plan popup's latestTree
+			// seam, agent-invisible (the serializer sends content only).
+			return {
+				text: JSON.stringify({
+					ok: true,
+					nodeIds: next.nodes.map((n) => n.id),
+					reminder: PLAN_NODE_IDS_REMINDER,
+				}),
+				details: { ok: true, tree: next },
+			};
+		} catch (err) {
+			if (err instanceof PlanTreeError) return { ok: false, error: err.message };
+			throw err;
+		}
+	});
 	return {
 		plan_init: {
 			name: "plan_init",
@@ -79,40 +162,30 @@ export function planTools(ctx: PlanToolContext): Record<string, AgentTool<any>> 
 				"`-->` edges meaning 'from must be understood before to' (chains fine). 5–15 nodes: a map, not a syllabus — one reasoning step per node, compress. " +
 				"begin_node marks where you start teaching a node, and every check names the node it assesses via `nodeId`; where the lesson stands derives from those calls.",
 			parameters: planInitInput,
-			execute: serverExecute("plan_init", planInitInput, async ({ mermaid }) => {
-				const { chatId, chatStore } = ctx;
-				const record = chatStore.getChat(chatId);
-				if (!record) return { ok: false, error: `Chat not found: ${chatId}` };
-
-				const parsed = parseMermaidPlan(mermaid);
-				if (!parsed.ok || !parsed.plan) {
-					// The parser collects every problem; the teacher fixes and retries.
-					// No tree echo — the model needs the problems, not a restatement of
-					// the map it is rewriting (owner, context diet 2026-10-09).
-					return { ok: false, error: parsed.problems.join("\n") };
+			execute: async (toolCallId, input, signal, onUpdate) => {
+				// The review runs OUTSIDE serverExecute's 30 s tool guard (it reads
+				// the book and thinks; the check review is unguarded the same way),
+				// and only on a map that parses — an invalid one gets its parser
+				// errors from the save path below, unreviewed.
+				const review = ctx.planReview;
+				const record = review ? ctx.chatStore.getChat(ctx.chatId) : null;
+				if (review && record) {
+					const args = input as { mermaid?: unknown; omitted?: unknown };
+					const parsed = typeof args.mermaid === "string" ? parseMermaidPlan(args.mermaid) : null;
+					let next: PlanTree | null = null;
+					try {
+						next = parsed?.ok && parsed.plan ? createTree(parsed.plan.nodes, parsed.plan.edges) : null;
+					} catch {
+						next = null;
+					}
+					const subject = next ? planReviewSubject(record, next, omissionsOf(args)) : null;
+					if (subject) {
+						const rejection = await review.admit(subject, signal);
+						if (rejection) return rejection as AgentToolResult<any>;
+					}
 				}
-				try {
-					// createTree validates the structure (duplicate ids, missing
-					// edge endpoints, self-loops, cycles → PlanTreeError).
-					const next = createTree(parsed.plan.nodes, parsed.plan.edges);
-					chatStore.saveTree(chatId, next);
-					// Context diet: content = the validated nodeIds + the reminder (the
-				// ids just became binding for every quiz/explain call); details =
-					// the full tree for the record/UI — the plan popup's latestTree
-					// seam, agent-invisible (the serializer sends content only).
-					return {
-						text: JSON.stringify({
-							ok: true,
-							nodeIds: next.nodes.map((n) => n.id),
-							reminder: PLAN_NODE_IDS_REMINDER,
-						}),
-						details: { ok: true, tree: next },
-					};
-				} catch (err) {
-					if (err instanceof PlanTreeError) return { ok: false, error: err.message };
-					throw err;
-				}
-			}),
+				return savePlan(toolCallId, input, signal, onUpdate);
+			},
 		},
 		/**
 		 * begin_node (fork, owner 2026-11-27): the map's position used to move
@@ -147,8 +220,53 @@ export function planTools(ctx: PlanToolContext): Record<string, AgentTool<any>> 
 								: "No plan map exists yet — call plan_init first."),
 					};
 				}
-				return { text: JSON.stringify({ ok: true }), details: { ok: true, nodeId: node.id, title: node.title } };
+				// Fork (owner, 2026-12-12): starting the last node nobody had started
+				// yet carries the end-check note — the teacher asks the learner once
+				// it is done, and calls coverage_review only on his yes.
+				let note: string | undefined;
+				if (ctx.planReview && record.tree) {
+					const statuses = derivePlanStatusesLh(record.tree, record.messages);
+					const started = new Set<string>([...statuses.visited, ...(statuses.current ? [statuses.current] : [])]);
+					if (!started.has(node.id) && nodes.every((n) => n.id === node.id || started.has(n.id))) note = COVERAGE_NUDGE;
+				}
+				return { text: JSON.stringify(note ? { ok: true, note } : { ok: true }), details: { ok: true, nodeId: node.id, title: node.title } };
 			}),
+		},
+		/**
+		 * coverage_review (fork, owner 2026-12-12 — the end check, "Lehrer fragt
+		 * mich zuerst"): after the learner said yes, a reviewer compares the
+		 * agreed scope with what the session taught and checked, node by node,
+		 * and lists the gaps. Unguarded like the check review (it reads the book
+		 * and thinks for a while); present only when the plan review is on.
+		 */
+		...(ctx.planReview ? { coverage_review: coverageReviewTool(ctx, ctx.planReview) } : {}),
+	};
+}
+
+const coverageInput = Type.Object({});
+
+function coverageReviewTool(ctx: PlanToolContext, review: PlanReviewGate): AgentTool<typeof coverageInput> {
+	return {
+		name: "coverage_review",
+		label: "coverage_review",
+		description:
+			"Check whether everything in the agreed scope was taught and checked: a reviewer compares the agreed scope (and the material's " +
+			"table of contents) with the plan, the checks on each node and your teaching, and lists what is missing. Call it only after the " +
+			"learner said yes to this check; it takes a minute or two. No arguments.",
+		parameters: coverageInput,
+		execute: async (_toolCallId, _input, signal) => {
+			const record = ctx.chatStore.getChat(ctx.chatId);
+			const tree = record?.tree;
+			if (!record || !tree || tree.nodes.length === 0) {
+				return { content: [{ type: "text", text: "There is no plan map yet — nothing to check." }], details: null, isError: true };
+			}
+			const text = await review.coverage({
+				scope: planScope(record.messages),
+				nodes: coverageLedger(tree, record.messages),
+				omitted: latestOmissions(record.messages),
+				teaching: teachingText(tree, record.messages),
+			}, signal);
+			return { content: [{ type: "text", text }], details: { text } };
 		},
 	};
 }

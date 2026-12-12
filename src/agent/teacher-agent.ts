@@ -78,6 +78,8 @@ export const CONVERSATION_TOOL_NAMES = Object.freeze([
 	"search_books", "read_book_page",
 	// Fork (owner, 2026-11-27): the teacher's node start (tools/plan.ts).
 	"begin_node",
+	// Fork (owner, 2026-12-12): the end check (tools/plan.ts, agent/plan-review.ts).
+	"coverage_review",
 	// Fork (owner, 2026-12-04): the learner profile (tools/learner-profile.ts).
 	LEARNER_PROFILE_TOOL,
 ] as const);
