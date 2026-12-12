@@ -82,6 +82,23 @@ describe("withChatStepGuard — output cap", () => {
 	});
 });
 
+describe("withChatStepGuard — a result-only end", () => {
+	it("passes on a final message the source hands out only through result()", async () => {
+		const final = fauxAssistantMessage([{ type: "text", text: "Done." }], { stopReason: "length" });
+		const streamFn: StreamFunction = () => {
+			const source = new AssistantMessageEventStream();
+			setTimeout(() => source.end(final), 5);
+			return source;
+		};
+		const result = await Promise.race([
+			drain(withChatStepGuard(streamFn)(model, context, {})).then((d) => d.result),
+			sleep(2000).then(() => "hung" as const),
+		]);
+		assert.notEqual(result, "hung");
+		assert.deepEqual(result, final);
+	});
+});
+
 describe("withChatStepGuard — stall watchdog", () => {
 	const limits = { maxTokens: CHAT_MAX_TOKENS, stallMs: 60 };
 

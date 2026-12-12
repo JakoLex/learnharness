@@ -113,16 +113,31 @@ export function withChatStepGuard(
 
 		void (async () => {
 			try {
-				for await (const event of streamFn(model, context, { ...options, maxTokens, signal: controller.signal })) {
+				const source = streamFn(model, context, { ...options, maxTokens, signal: controller.signal });
+				let terminal = false;
+				for await (const event of source) {
 					if (finished) break;
 					if (CONTENT_EVENTS.has(event.type)) {
 						partial = (event as { partial: AssistantMessage }).partial;
 						arm();
 					}
-					if (event.type === "done" || event.type === "error") finish();
+					if (event.type === "done" || event.type === "error") {
+						finish();
+						terminal = true;
+					}
 					out.push(event);
 				}
 				finish();
+				// A source may end without a done/error event and hand its final
+				// message out only through result() (2026-12-12, found by the
+				// ported upstream #972 test): pass that result on, or out.result()
+				// would never settle and the turn would hang.
+				if (!terminal && !ended) {
+					const final = await source.result();
+					ended = true;
+					out.end(final);
+					return;
+				}
 				close();
 			} catch (err) {
 				if (ended) return;
