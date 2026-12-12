@@ -79,6 +79,8 @@ const QC_OTHER_INPUT = "lh-input w-full min-w-0 flex-1 bg-transparent outline-no
 // Number-key hint at a row's end. The layout probe's stand-in uses it too, so
 // a measured row is as wide as a live one.
 const QC_NUMBER_HINT = "ml-auto text-xs text-muted-foreground/60";
+// Upstream #909 (ported 2026-12-12): let markdown wrap or scroll locally rather than widening the row.
+const QC_OPTION_LABEL = "min-w-0";
 const OTHER_PLACEHOLDER = "Type your own answer…";
 // The confidence row has no separator: its padding (CONFIDENCE_ROW_PAD,
 // question-layout.ts) centers the slider between the last option (whose
@@ -159,7 +161,7 @@ export function questionCardStandIn(doc: Document, c: QuestionCardContent): { qu
 		const letter = c.optionLetters?.[i];
 		if (letter) icon.append(el("span", QC_OPTION_LETTER, letter));
 		const numbered = i < 9 ? [hint(i + 1, true)] : [];
-		list.append(el("button", QC_OPTION_ROW, icon, ...numbered, el("span", "", ...contents(option))));
+		list.append(el("button", QC_OPTION_ROW, icon, ...numbered, el("span", QC_OPTION_LABEL, ...contents(option))));
 	}
 	if (c.kind === "quiz") list.append(el("button", cn(QC_OPTION_ROW, "border-dashed"), mark(true), el("span", "", "I don't know"),
 		...(trailingHint ? [hint(c.options.length + 1, false)] : [])));
@@ -1087,7 +1089,7 @@ function QuestionDockForm({
 							</span>
 							{/* Number-key hint: flex order puts it at the row's end, while the label stays the last child. */}
 							{i < 9 && <kbd aria-hidden="true" className={cn("order-last", QC_NUMBER_HINT)}>{i + 1}</kbd>}
-							<span>
+							<span className={QC_OPTION_LABEL}>
 								<ToolContentResponse>{opt.label}</ToolContentResponse>
 								{kind !== "quiz" && opt.description && (
 									// Option subtext renders in Source Sans 3 (owner's mockup);
